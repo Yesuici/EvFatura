@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ev Enerji Simülasyonu – Fizik Projesi (v9 · Geniş Ev, Mahalle, WASD Yürüme)</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;color:#e8eef7;background:#0b1226}
+  canvas{display:block;width:100%;height:100%}
+  button{font:inherit;cursor:pointer}
+  .glass{background:rgba(14,22,40,.84);border:1px solid rgba(255,176,46,.35);border-radius:10px;backdrop-filter:blur(6px)}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;left:12px;top:12px;width:272px;padding:11px 13px;max-height:calc(100% - 24px);overflow:auto}
+  #hud h1{margin:0 0 6px;font-size:13px;letter-spacing:.05em;color:#ffb02e}
+  #clock{display:flex;justify-content:space-between;align-items:baseline}
+  #day{font-size:13px;color:#9fb3cc}
+  #time{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+  .speeds,.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
+  .btns{grid-template-columns:1fr 1fr}
+  .speeds button,.btns button{background:#17233b;color:#cfe0f5;border:1px solid #2c3d5e;border-radius:6px;padding:6px 0;font-size:12px}
+  .speeds button.on,.btns button.on{background:#ffb02e;color:#1a1200;border-color:#ffb02e;font-weight:700}
+  #tou{display:flex;justify-content:space-between;font-size:12px;padding:4px 8px;border-radius:6px;background:#1b2840;margin-bottom:6px}
+  .pw{display:flex;justify-content:space-between;font-size:12px;color:#9fb3cc;margin-top:6px}
+  #watt{font-size:25px;font-weight:700;color:#7ee0ff;font-variant-numeric:tabular-nums}
+  .meter{height:8px;background:#1b2840;border-radius:4px;overflow:hidden;margin-top:3px;position:relative}
+  .meter>i{display:block;height:100%;width:0;background:#4fd1a5;transition:width .15s}
+  .mini{font-size:11.5px;color:#9fb3cc;margin-top:5px;line-height:1.45}
+  .mini b{color:#e8eef7;font-weight:600}
+  .hint{font-size:10.5px;color:#7d90ab;margin-top:6px;line-height:1.35}
+
+  /* ---------- Dinamik sigorta / cihaz ekleme ---------- */
+  #fuseLine{font-size:12.5px}
+  #fuseLine.warn b{color:#ff8a80}
+  .addb{width:100%;margin:6px 0 2px;padding:6px;background:#17233b;color:#ffb02e;border:1px solid #ffb02e;border-radius:6px;font-size:12px;font-weight:700}
+  #addPanel{display:grid;gap:4px;margin-top:4px}
+  #addPanel[hidden]{display:none}
+  #addPanel button{background:#17233b;color:#cfe0f5;border:1px solid #2c3d5e;border-radius:6px;padding:5px 8px;font-size:11.5px;text-align:left}
+  #addPanel button:hover:not(:disabled){border-color:#ffb02e}
+  #addPanel button:disabled{opacity:.45;cursor:default}
+
+  /* ---------- Kartlar, etiket ---------- */
+  #tip{position:fixed;pointer-events:none;padding:4px 9px;font-size:12px;background:#0e1628;border:1px solid #ffb02e;border-radius:6px;white-space:nowrap;display:none;z-index:5}
+  #cards{position:fixed;left:50%;top:12px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:6;pointer-events:none;width:min(420px,90vw)}
+  .card{width:100%;padding:9px 14px;border-radius:8px;background:#1a2640;border:1px solid #ffb02e;font-size:13px;animation:in .3s}
+  .card b{display:block;color:#ffb02e}.card.bad{background:#4a1612;border-color:#ff5a4f}.card.bad b{color:#ff8a80}.card.good{border-color:#4fd1a5}
+  @keyframes in{from{opacity:0;transform:translateY(-10px)}}
+
+  /* ---------- Cihaz kartı (alt orta) ---------- */
+  #dcard{position:fixed;left:296px;bottom:62px;width:clamp(300px,calc(100vw - 760px),540px);padding:10px 14px;z-index:4}
+  #dcard[hidden]{display:none}
+  #dcard .row{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}
+  #dcard button{background:#17233b;color:#e8eef7;border:1px solid #2c3d5e;border-radius:6px;padding:6px 10px;font-size:12px}
+  #dcard button.act{background:#1faa59;border-color:#1faa59}
+  #dcard .x{float:right;padding:0 8px}
+  #dcInfo,#dcSave{font-size:12px;color:#9fb3cc;line-height:1.5}
+
+  /* ---------- Fatura ---------- */
+  #toggleBill{position:fixed;right:12px;top:12px;padding:10px 14px;background:#ffb02e;color:#1a1200;border:0;border-radius:8px;font-weight:700;z-index:4}
+  #bill{position:fixed;right:12px;top:58px;width:350px;max-height:calc(100% - 72px);overflow:auto;transform:translateX(380px);transition:transform .3s;z-index:3}
+  #bill.open{transform:none}
+  .paper{background:#fffef9;color:#1a1a1a;font-family:'IBM Plex Mono',monospace;font-size:11.5px;padding:13px;border-radius:8px}
+  .paper h2{margin:0;font-size:15px;border-bottom:2px solid #1a1a1a;padding-bottom:4px}
+  .paper table{width:100%;border-collapse:collapse;margin-top:7px}
+  .paper td,.paper th{padding:2px 3px;text-align:right;border-bottom:1px dotted #b9b9b0}
+  .paper td:first-child,.paper th:first-child{text-align:left}
+  .paper tr.sum td{font-weight:600;border-top:1px solid #1a1a1a;border-bottom:0}
+  .paper tr.neg td{color:#1b7a3d}
+  .tier{margin-top:9px;padding:6px 8px;border:1px dashed #5b8a5b;background:#f1f8ee;color:#2f5a2f}
+  .tier.hi{border:2px solid #c0392b;background:#fdecea;color:#8e1f14;font-weight:600}
+  .tbar{height:8px;background:#ddd;margin-top:5px}.tbar i{display:block;height:100%;background:#2e7d9a;width:0}
+  .total{display:flex;justify-content:space-between;border:2px solid #1a1a1a;padding:6px 8px;margin-top:9px;font-size:15px;font-weight:600}
+  .total.cr{background:#e6f6ea;border-color:#1b7a3d;color:#1b7a3d}
+  .paper button{width:100%;margin-top:8px;padding:8px;border:0;border-radius:6px;font-weight:700}
+
+  /* ---------- Sigorta uyarısı ve termal gösterge ---------- */
+  #fuseAlert{position:fixed;left:50%;top:62px;transform:translateX(-50%);padding:14px 22px;background:#b3261e;border-radius:10px;text-align:center;z-index:9;display:none;animation:blink 1s steps(2) infinite;max-width:92vw}
+  #fuseAlert h2{margin:0;font-size:clamp(22px,4vw,38px)}
+  #fuseAlert button{margin-top:8px;padding:8px 16px;border:0;border-radius:6px;background:#ffb02e;font-weight:700}
+  @keyframes blink{50%{background:#6e1510}}
+  #legend{position:fixed;left:296px;top:12px;width:190px;display:none;padding:8px 10px;font-size:11px;z-index:3}
+  #legend i{display:block;height:12px;border-radius:3px;margin:5px 0 3px;background:linear-gradient(90deg,#0b1a6e,#22c55e,#ffe14a,#ff4a1a,#fff3e0)}
+  #legend span{display:flex;justify-content:space-between;color:#cfe0f5}
+  /* Kamera araçları: genel görünüm, yürüme modu, düşük grafik */
+  #camTools{position:fixed;left:296px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:4}
+  #camTools button{padding:8px 11px;background:#17233b;color:#cfe0f5;border:1px solid #2c3d5e;border-radius:8px;font-weight:700;font-size:12px}
+  #camTools button.on{background:#4fd1a5;color:#00150d;border-color:#4fd1a5}
+
+  .wrow,#bmodes{display:grid;gap:5px;margin:6px 0}
+  .wrow{grid-template-columns:repeat(4,1fr)}#bmodes{grid-template-columns:1fr 1fr}
+  .wrow button,#bmodes button{background:#17233b;color:#cfe0f5;border:1px solid #2c3d5e;border-radius:6px;padding:6px 2px;font-size:11px}
+  .wrow button.on{background:#38a3ff;color:#001428;border-color:#38a3ff;font-weight:700}
+  #bmodes button.on{background:#4fd1a5;color:#00150d;border-color:#4fd1a5;font-weight:700}
+  /* P-t grafik paneli */
+  #graph{position:fixed;right:12px;bottom:12px;width:min(430px,44vw);padding:6px 10px 8px;z-index:3}
+  #graph.hide{display:none}
+  #graph .gh{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#ffb02e}
+  #graph .gh button{background:none;border:0;color:#9fb3cc;font-size:17px;cursor:pointer}
+  #gwrap{position:relative}
+  #gc{width:100%;height:160px;display:block}
+  #gnote{position:absolute;left:44px;top:4px;font-size:10px;line-height:1.35;color:#cfe0f5;background:rgba(10,16,30,.62);padding:3px 6px;border-radius:5px;pointer-events:none}
+  #toggleGraph{position:fixed;right:136px;top:12px;padding:10px 12px;background:#17233b;color:#ffb02e;border:1px solid #ffb02e;border-radius:8px;font-weight:700;z-index:4}
+  body.gopen #bill{max-height:calc(100% - 297px)}
+  .carbon{margin-top:9px;padding:6px 8px;border:1px solid #5b8a5b;background:#f1f8ee;color:#1f4d2b;line-height:1.45}
+  /* Senaryolar menüsü */
+  #scen{margin:2px 0 6px;font-size:12px}
+  #scen summary{cursor:pointer;color:#ffb02e;padding:3px 0}
+  #scen .scrow{display:grid;gap:5px;margin-top:5px}
+  #scen button{background:#17233b;color:#cfe0f5;border:1px solid #2c3d5e;border-radius:6px;padding:6px 8px;font-size:12px;text-align:left}
+  #scen button:hover{border-color:#ffb02e}
+  @media print{
+    html,body{overflow:visible;background:#fff}
+    canvas,#hud,#tip,#cards,#toggleBill,#toggleGraph,#graph,#fuseAlert,#dcard,#legend,#camTools,.paper button{display:none!important}
+    #bill{position:static;transform:none;width:100%;max-height:none;border:0;background:#fff}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+
+<section id="hud" class="glass">
+  <h1>EV ENERJİ SİMÜLATÖRÜ</h1>
+  <div id="clock"><span id="day">Gün 1 / 30</span><span id="time">00:00</span></div>
+  <div class="speeds">
+    <button data-s="0">Duraklat</button><button data-s="1" class="on">1x</button><button data-s="10">10x</button><button data-s="50">50x</button>
+  </div>
+  <details id="scen"><summary>Senaryolar (Hoca Modu)</summary><div class="scrow">
+    <button data-sc="eco">Tasarruflu Ev</button><button data-sc="over">Aşırı Yük Testi</button><button data-sc="green">Yeşil Enerji</button><button data-sc="ev">EV Şarj Testi (Priz + Klima + Isıtıcı + Fırın)</button></div></details>
+  <div id="tou"></div>
+  <div class="pw"><span>Anlık güç · I = P / 220 V</span><span id="amp">0 A</span></div>
+  <div id="watt">0 W</div>
+  <div class="meter"><i id="wbar"></i></div>
+  <div class="mini" id="fuseLine"></div>
+  <div class="hint" id="fuseNote" style="margin-top:2px"></div>
+  <button id="addBtn" class="addb">＋ Cihaz Ekle</button>
+  <div id="addPanel" hidden></div>
+  <div class="mini" id="flow"></div>
+  <div class="pw"><span>Ev bataryası (5 kWh)</span><span id="batPct">%20</span></div>
+  <div class="meter"><i id="batBar" style="width:20%"></i></div>
+  <div id="bmodes"><button id="bmAuto" class="on" title="Pahalı saatlerde (Puant 17–22) bataryadan kullanır">Otomatik (Puant)</button><button id="bmNow">Şimdi Kullan</button></div>
+  <div class="mini" id="batInfo"></div>
+  <div class="pw"><span>Elektrikli araç (60 kWh)</span><span id="evPct">%20</span></div>
+  <div class="meter"><i id="evBar" style="width:20%;background:#38a3ff"></i></div>
+  <div class="mini" id="evInfo"></div>
+  <div class="mini" id="temps"></div>
+  <div class="wrow" id="wbtns"><button data-w="sunny">Güneşli</button><button data-w="partly">Parçalı</button><button data-w="rain">Yağmurlu</button><button id="wAuto" class="on">Oto</button></div>
+  <div class="mini" id="wInfo"></div>
+  <div class="pw"><span>Yaşam konforu</span><span id="cpct">100%</span></div>
+  <div class="meter"><i id="cbar" style="width:100%"></i></div>
+  <div class="btns"><button id="muteBtn">Ses: Açık</button><button id="thermBtn">Termal Kamera Modu [T]</button></div>
+  <div class="hint">Cihaza tıkla: aç/kapat ve kartını gör. Oda etiketine (MUTFAK, SALON…) tıkla: kamera odaya uçar. Sol tık + sürükle = döndür, sağ tık + sürükle = kaydır, tekerlek = yakınlaş. <b>W A S D</b> / ok tuşları = hareket (Shift = hızlı). <b>V</b> = Yürüme Modu (göz hizası). Ana sigorta kapasitesi cihaz sayısına ve kurulu güce göre otomatik seçilir; akım sınırı aşarsa sigorta atar, mutfaktaki sigorta kutusunun şalterini bulup tıkla. Bataryaya tıklayarak modunu değiştir. Kablolardaki parçacıklar: mavi/yeşil = düşük, sarı/turuncu = orta, kırmızı = yüksek güç. Garajdaki araca veya Wallbox’a tıkla: şarj menüsü. 1x = 6 oyun dk/sn.</div>
+</section>
+
+<div id="cards"></div>
+<div id="tip"></div>
+<div id="dcard" class="glass" hidden></div>
+<div id="legend" class="glass"><b>Termal Kamera · Sıcaklık Skalası</b><i></i><span><em>20°C</em><em>52°C</em><em>85°C</em></span></div>
+
+<div id="fuseAlert"><h2>SİGORTA ATTI!</h2><div id="fuseInfo"></div><button id="flyFuse">Şalteri Göster</button></div>
+
+<button id="toggleGraph">P–t Grafiği</button>
+<div id="camTools"><button id="homeBtn" title="Ev + mahalle genel görünüm">⌂ Genel Görünüm</button><button id="walkBtn" title="Göz hizasında gezin: W A S D + fare">Yürüme Modu [V]</button><button id="lowBtn" title="Gölge, yağmur ve saydamlığı azaltır">Düşük Grafik / Yüksek FPS</button></div>
+<section id="graph" class="glass">
+  <div class="gh"><b>Canlı Güç–Zaman (P–t) · son 24 oyun saati</b><button id="gClose" title="Kapat">×</button></div>
+  <div id="gwrap"><canvas id="gc"></canvas><div id="gnote"></div></div>
+</section>
+<button id="toggleBill">Canlı Fatura</button>
+<aside id="bill" class="glass">
+  <div class="paper">
+    <h2>CANLI ELEKTRİK FATURASI</h2>
+    <div id="binfo" style="margin-top:4px;font-size:11px"></div>
+    <table><thead><tr><th>Cihaz (tüketim)</th><th>Model</th><th>kWh</th></tr></thead><tbody id="brows"></tbody></table>
+    <table><tbody id="bsum"></tbody></table>
+    <div id="tier" class="tier"></div>
+    <div class="tbar"><i id="tbar"></i></div>
+    <div id="carbon" class="carbon"></div>
+    <div id="evcmp" class="carbon" style="background:#fff7e6;border-color:#c98a1b;color:#5a3d00"></div>
+    <div class="total" id="btotalBox"><span id="btlabel">TOPLAM (KDV dahil)</span><span id="btotal"></span></div>
+    <div id="score" style="margin-top:6px;font-size:11px"></div>
+    <button id="printBtn" style="background:#0b5c8a;color:#fff">Faturayı Kes / Yazdır</button>
+    <button id="closeBill" style="border:1px solid #999;background:#fff">Paneli Gizle</button>
+  </div>
+</aside>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+/* ================== SABİTLER ================== */
+const GUN=30, LIMIT=240, R1=2.07, R2=3.11, KDV=.20, FEED=1.80;   // kademe sınırı, TL/kWh, KDV, şebekeye satış fiyatı
+const V=220, KWH_MJ=3.6, MIN_PER_SEC=6, SOLAR_W=2000;
+let IMAX=16;   // ANA SİGORTA (A): cihaz sayısına / kurulu güce göre updateFuse() ile otomatik belirlenir
+const STD_FUSE=[16,20,25,32,40], FUSE_RATIO=.625;   // standart sigorta kademeleri; kurulu gücün %62,5'i (≈ %60–65)
+const BAT_KWH=5, BAT_MAXW=3000, ETA_CH=.95;
+const CO2_KWH=.44, TREE_KG=22;   // 1 kWh ≈ 0,44 kg CO₂ ; 1 ağaç ≈ 22 kg CO₂/yıl
+const EV_KWH=60,EV_STD=2300,EV_WALL=7400,EV_ETA=.92,EV_KWH100=16.5,GAS_L100=7,GAS_TL=45,GAS_CO2=2.31;   // EV: 60 kWh batarya, 2,3 kW priz, 7,4 kW Wallbox, şarj verimi, 16,5 kWh/100 km; benzin 7 L/100 km, 45 TL/L (varsayım)
+const HAVA={sunny:{ad:'Güneşli',k:1,oc:0},partly:{ad:'Parçalı Bulutlu',k:.45,oc:.4},rain:{ad:'Yağmurlu',k:.1,oc:1}};  // güneş verimi ve bulutluluk
+const TOU_ISIM=['Gündüz','Puant','Gece'], TOU_CARPAN=[1,1.5,.5];  // 06-17 / 17-22 / 22-06
+const touIdx = h => h>=6&&h<17 ? 0 : h>=17&&h<22 ? 1 : 2;
+const $=id=>document.getElementById(id);
+const tl=n=>n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
+const num=(n,d=2)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const RAIN_N=1800;                 // yağmur çizgisi sayısı (düşük grafikte azaltılır)
+let rainN=RAIN_N, low=false; const lowHide=[];   // düşük grafik: gizlenecek yarı saydam yüzeyler
+
+/* ---- Ev ölçüleri: 16 × 13 m gövde (x −8…8, z −6.5…6.5), garaj sağda (x 8.5…17.7) ---- */
+const GX=13.1;                     // garaj merkezi (x)
+const FZ=-6.28;                    // sigorta kutusu hattının arka duvara göre z konumu
+const CX=2.5;                      // kapı boşluğundan geçen zemin kablo koridoru (x)
+
+/* Cihaz verileri: Wo = eski (D), Wn = yeni (A+++), sb = bekleme (hayalet) gücü, h = tipik günlük saat, pr = yenileme bedeli (oyun içi TL) */
+const SPEC={
+  lamp:{n:'Salon Tavan Lambası',Wo:60,Wn:10,sb:0,h:5,pr:80},
+  fridge:{n:'Buzdolabı',Wo:250,Wn:90,sb:0,h:24,pr:600},
+  tv:{n:'Televizyon',Wo:120,Wn:50,sb:12,h:4,pr:300},
+  pc:{n:'Bilgisayar (PC)',Wo:450,Wn:220,sb:15,h:6,pr:450},
+  ac:{n:'Klima',Wo:1500,Wn:650,sb:4,h:6,pr:700},
+  wm:{n:'Çamaşır Makinesi',Wo:2000,Wn:1100,sb:3,h:1,pr:500},
+  klamp:{n:'Mutfak Lambası',Wo:60,Wn:10,sb:0,h:5,pr:80},
+  oven:{n:'Fırın',Wo:2200,Wn:1600,sb:2,h:.7,pr:650},
+  dish:{n:'Bulaşık Makinesi',Wo:1800,Wn:1000,sb:2,h:1.2,pr:550},
+  dlamp:{n:'Masa Lambası',Wo:40,Wn:7,sb:0,h:4,pr:60},
+  heater:{n:'Elektrikli Isıtıcı',Wo:1500,Wn:1100,sb:0,h:3,pr:350},
+  geyser:{n:'Termosifon',Wo:1800,Wn:1200,sb:0,h:2,pr:500},
+  blamp:{n:'Banyo Lambası',Wo:60,Wn:10,sb:0,h:3,pr:80},
+  solar:{n:'Güneş Paneli',Wo:0,Wn:0,sb:0,h:0,pr:0,solar:true},
+  ev:{n:'EV Şarj İstasyonu',Wo:2300,Wn:2300,sb:0,h:0,pr:0},
+};
+/* "Cihaz Ekle (+)" kataloğu: her cihaz bir odaya yerleştirilir; eklenince cihaz sayısı artar, ana sigorta yeniden hesaplanır */
+const EXTRA=[
+  {k:'micro',n:'Mikrodalga Fırın',room:'Mutfak',Wo:1200,Wn:800,sb:3,h:.4,pr:250,pos:[-4.95,.95,-5.9],dim:[.62,.36,.45],c:0x2b2f36,route:'kit'},
+  {k:'kettle',n:'Su Isıtıcısı',room:'Mutfak',Wo:2000,Wn:1500,sb:0,h:.3,pr:120,pos:[-4.4,.95,-5.9],dim:[.22,.3,.22],c:0xd0342c,route:'kit'},
+  {k:'iron',n:'Ütü',room:'Çalışma / Yatak',Wo:1800,Wn:1200,sb:0,h:.5,pr:150,pos:[1.4,.9,-2.4],dim:[.5,.12,.22],c:0x5b8fd6,route:'study',stand:true},
+  {k:'dryer',n:'Saç Kurutma Makinesi',room:'Banyo',Wo:2000,Wn:1400,sb:0,h:.3,pr:130,pos:[3.2,.9,4.2],dim:[.3,.16,.12],c:0x8e44ad,route:'bath',stand:true},
+  {k:'hifi',n:'Hi-Fi Müzik Seti',room:'Salon',Wo:150,Wn:60,sb:6,h:3,pr:200,pos:[-7.6,.5,1.2],dim:[.7,.3,.35],c:0x1c1f24,route:'salon',stand:true},
+];
+
+/* ================== SAHNE ================== */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));   // yüksek DPI ekranlarda GPU yükünü sınırla
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;   // yumuşak gölgeler
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b1226);
+const camera=new THREE.PerspectiveCamera(32,1,.1,500);
+const HOME_P=[50,32,60], HOME_T=[5,0,5];
+camera.position.set(...HOME_P);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(...HOME_T); controls.enableDamping=true;
+controls.minDistance=1.5; controls.maxDistance=140; controls.maxPolarAngle=Math.PI/2.05;
+controls.minAzimuthAngle=-Infinity; controls.maxAzimuthAngle=Infinity;   // 360° dönüş
+controls.screenSpacePanning=true; controls.zoomToCursor=true; controls.panSpeed=1.1;   // sağ tık = pan, tekerlek = imlece yakınlaş
+const hemi=new THREE.HemisphereLight(0xbfd8ff,0x554433,.6); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d0,1); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);   // yalnızca güneş gölge üretir
+Object.assign(sun.shadow.camera,{left:-26,right:26,top:20,bottom:-20,near:1,far:90}); sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.radius=3; sun.shadow.bias=-.0004; sun.shadow.normalBias=.03; sun.target.position.set(4,0,0); scene.add(sun,sun.target);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.85,...o});
+const mesh=(g,m,x,y,z,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;};
+const box=(w,h,d,c,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),c.isMaterial?c:M(c),x,y,z,p);
+const cyl=(rt,rb,h,c,x,y,z,p,s=14)=>mesh(new THREE.CylinderGeometry(rt,rb,h,s),c.isMaterial?c:M(c),x,y,z,p);
+
+/* ---- Işıklı küre dokusu (harici dosya yok: Canvas ile üretilir) ve parıltı (halo) ---- */
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.3,'rgba(255,255,255,.55)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);})();
+function halo(d,x,y,z,col,s){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+  sp.scale.set(s,s,1);sp.position.set(x,y,z);sp.visible=false;d.group.add(sp);d.halo=sp;}
+
+/* ================== EV PLANI: 4 ODA + GARAJ (16 × 13 m) ==================
+   Ev gövdesi x:−8…8, z:−6.5…6.5. İç duvarlar x=0 ve z=0 doğrultusunda (alçak kesit duvar, kapı boşluklu):
+   Mutfak  (arka-sol)  x<0, z<0   |  Çalışma/Yatak (arka-sağ) x>0, z<0
+   Salon   (ön-sol)    x<0, z>0   |  Banyo/Çamaşır (ön-sağ)    x>0, z>0
+   Garaj   evin sağında (x 8.5…17.7). Ön cephe z=+6.7, sokak z≈20.5.                          */
+function floorTex(kind,rx,ry){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,128,128);
+  if(kind==='tile'){g.strokeStyle='#9aa8b3';g.lineWidth=4;g.strokeRect(0,0,128,128);}                                   // açık fayans derzleri
+  else{g.strokeStyle='#8a6a45';g.lineWidth=3;for(let i=0;i<4;i++){g.beginPath();g.moveTo(0,i*32);g.lineTo(128,i*32);g.stroke();
+    const x=(i%2)*64+32;g.beginPath();g.moveTo(x,i*32);g.lineTo(x,i*32+32);g.stroke();}}                               // parke tahtaları
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const rfloor=(x,z,m)=>box(7.96,.4,6.46,m,x,-.2,z,scene);
+box(17,.5,14,0x2a2f3d,0,-.65,0,scene);
+rfloor(-4,-3.25,M(0xdfe8ee,{map:floorTex('tile',10,8)}));    // Mutfak: açık fayans
+rfloor(4,-3.25,M(0xb98a55,{map:floorTex('parke',8,10)}));    // Çalışma / Yatak: sıcak parke
+rfloor(-4,3.25,M(0xc79a63,{map:floorTex('parke',8,10)}));    // Salon: sıcak parke
+rfloor(4,3.25,M(0xcfe6ee,{map:floorTex('tile',10,8)}));      // Banyo: açık mavi fayans
+box(4.4,.03,3.4,0x3c6e8f,-5.2,.02,3.2,scene);                // salon halısı
+/* alçak kesit iç duvarlar (üstten bakışı kapatmaz) */
+const WALLM=M(0xe9dfcc), WALLT=M(0xb8a47e);
+function iw(x1,z1,x2,z2){const L=Math.hypot(x2-x1,z2-z1),cx=(x1+x2)/2,cz=(z1+z2)/2,hz=Math.abs(z2-z1)<1e-6;
+  box(hz?L:.16,.5,hz?.16:L,WALLM,cx,.25,cz,scene); box(hz?L:.2,.04,hz?.2:L,WALLT,cx,.52,cz,scene);}
+iw(0,-6.5,0,-4.2); iw(0,-2.8,0,3.0); iw(0,4.4,0,6.5);        // x=0 duvarı (kapılar: z −4.2…−2.8 ve 3.0…4.4)
+iw(-8,0,-4.4,0); iw(-3,0,1.8,0); iw(3.2,0,8,0);              // z=0 duvarı (kapılar: x −4.4…−3.0 ve 1.8…3.2)
+iw(8.15,-6.5,8.15,2.6); iw(8.15,4.4,8.15,6.5);               // ev–garaj sınırı (kapı: z 2.6…4.4)
+/* ana dış duvarlar ve pencereler */
+box(16.8,6,.4,0xf2e6d0,0,3,-6.7,scene); box(.4,6,13.4,0xe6d6b8,-8.2,3,0,scene);
+box(.1,2.3,2.5,0xffffff,-7.97,3.9,-3.0,scene);                                   // mutfak penceresi (sol duvar)
+const winMat=new THREE.MeshBasicMaterial({color:0xa9d8ee}); box(.05,2,2.2,winMat,-7.93,3.9,-3.0,scene);
+box(2.5,2.3,.1,0xffffff,7.0,3.9,-6.47,scene); box(2.2,2,.05,winMat,7.0,3.9,-6.43,scene);   // çalışma odası penceresi (arka duvar)
+/* oda etiketleri (tıklanınca kamera odaya uçar) */
+const labelSprites=[];
+function label(txt,x,y,z,f){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  g.fillStyle='rgba(14,22,40,.72)';g.beginPath();if(g.roundRect)g.roundRect(4,8,248,48,12);else g.rect(4,8,248,48);g.fill();g.strokeStyle='#ffb02e';g.lineWidth=2;g.stroke();
+  g.fillStyle='#ffd27a';g.font='bold 24px "Chakra Petch",sans-serif';g.textAlign='center';g.fillText(txt,128,40);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false,opacity:.85}));
+  s.scale.set(2.6,.65,1);s.position.set(x,y,z);s.renderOrder=10;s.userData.fly=f;if(f)labelSprites.push(s);scene.add(s);}
+label('MUTFAK',-4,3.7,-1.4,[[-.8,4.0,2.4],[-4.2,1.1,-3.6]]);
+label('ÇALIŞMA / YATAK',4,3.7,-1.4,[[.8,4.0,2.4],[4.4,1.1,-3.6]]);
+label('SALON',-4,3.7,5.0,[[-.8,3.6,6.0],[-5,1.0,3.2]]);
+label('BANYO / ÇAMAŞIR',4,3.7,5.0,[[.8,3.6,6.0],[5,1.0,2.8]]);
+label('GARAJ',GX,4.6,1.5,[[GX,5.5,10.5],[GX,.8,-1.5]]);
+/* Salon dekoru: koltuk, sehpa, bitki */
+const sofa=new THREE.Group(); sofa.position.set(-3.6,0,3.2); sofa.rotation.y=-Math.PI/2; scene.add(sofa);
+box(2.6,.6,1,0x4a6fa5,0,.5,0,sofa); box(2.6,.9,.3,0x3f6094,0,1.1,-.5,sofa); box(.3,.8,1,0x3f6094,-1.3,.7,0,sofa); box(.3,.8,1,0x3f6094,1.3,.7,0,sofa);
+{ const t=new THREE.Group(); t.position.set(-5.6,0,3.2); scene.add(t);
+  box(1.1,.08,.6,0x7a5a3a,0,.42,0,t); for(const x of[-.45,.45])for(const z of[-.22,.22])box(.06,.4,.06,0x5a3f27,x,.2,z,t);
+  cyl(.1,.08,.14,0xf5f0e6,.2,.53,0,t,10); }
+const plant=new THREE.Group(); plant.position.set(-1.0,0,5.6); scene.add(plant);
+cyl(.35,.28,.6,0xb5654a,0,.3,0,plant); mesh(new THREE.IcosahedronGeometry(.6,0),M(0x4caf6a),0,1.1,0,plant);
+/* Mutfak dekoru: yemek masası ve 4 sandalye (kapı ve buzdolabı arasında geniş yürüme alanı) */
+{ const t=new THREE.Group(); t.position.set(-3.7,0,-2.5); scene.add(t);
+  box(1.8,.08,1.0,0x8b5e3c,0,.78,0,t); for(const x of[-.8,.8])for(const z of[-.4,.4])box(.07,.75,.07,0x6b4a2f,x,.38,z,t);
+  for(const[x,z]of[[-.5,-.75],[.5,-.75],[-.5,.75],[.5,.75]]){box(.45,.06,.45,0xb5654a,x,.48,z,t);box(.45,.45,.05,0xb5654a,x,.72,z+(z<0?-.2:.2),t);} }
+/* Yatak ve kitaplık (çalışma/yatak odası) */
+{ const b=new THREE.Group(); b.position.set(6.9,0,-2.8); b.rotation.y=Math.PI; scene.add(b);
+  box(2.0,.35,1.4,0x6b4a2f,0,.2,0,b); box(1.9,.25,1.3,0xe8e2d6,0,.5,0,b); box(.4,.12,1.0,0xffffff,-.7,.68,0,b); box(1.1,.1,1.34,0x4a6fa5,.3,.66,0,b); box(.1,.8,1.4,0x6b4a2f,-1.02,.55,0,b); }
+{ const k=new THREE.Group(); k.position.set(7.7,0,-5.3); scene.add(k);
+  box(.5,2.4,2.4,0x7a5a3a,0,1.2,0,k); for(let i=0;i<4;i++)box(.44,.05,2.3,0x5a3f27,.03,.5+i*.55,0,k);
+  for(let i=0;i<10;i++)box(.3,.4,.18,[0xd0342c,0x4a6fa5,0xffb02e,0x4caf6a][i%4],-.02,.75+(i%3)*.55,-.9+i*.18,k); }
+/* Banyo dekoru: küvet, lavabo dolabı, klozet */
+{ const t=new THREE.Group(); t.position.set(5.6,0,5.75); scene.add(t);
+  box(2.2,.6,1.1,0xf4f6f8,0,.3,0,t); box(1.9,.1,.8,0x9fd0e8,0,.62,0,t); cyl(.04,.04,.3,0xb0b8c0,-1.0,.75,0,t,8); }
+{ const v=new THREE.Group(); v.position.set(7.65,0,2.9); scene.add(v);
+  box(.6,.9,1.2,0xe9e2d6,0,.45,0,v); box(.4,.06,.8,0xf4f6f8,0,.93,0,v); cyl(.03,.03,.25,0xb0b8c0,.18,1.08,0,v,8);
+  box(.04,.9,.7,0xbfe0ee,.28,1.9,0,v); }
+{ const w=new THREE.Group(); w.position.set(7.6,0,4.5); scene.add(w);
+  box(.55,.4,.4,0xf4f6f8,-.05,.2,0,w); box(.2,.7,.4,0xf4f6f8,.28,.45,0,w); }
+
+/* ================== CİHAZLAR ================== */
+const devices=[], D={};
+function addDev(key,group,apply,anim,tagPos){
+  const s=SPEC[key];
+  const d={key,name:s.n,Wo:s.Wo,Wn:s.Wn,sb:s.sb,h:s.h,pr:s.pr,solar:!!s.solar,model:'old',bought:false,plugged:true,on:false,
+    kwh:0,sbKwh:0,onH:0,heat:0,pop:0,group,apply,anim,lastP:-1,
+    get W(){return this.model==='new'?this.Wn:this.Wo;},
+    tmat:new THREE.MeshBasicMaterial()};
+  if(tagPos){ d.tag=new THREE.MeshBasicMaterial({color:0xe8742a}); box(.26,.15,.02,d.tag,...tagPos,group); } // enerji etiketi
+  group.userData.dev=d; scene.add(group); devices.push(d); D[key]=d; return d;
+}
+/* Tavan lambaları (Salon, Mutfak, Banyo): arka duvardaki kirişten sarkar */
+function makeLamp(key,lx,lz,inten,dist,shadow){
+  const g=new THREE.Group(); g.position.set(lx,0,lz); const L=lz+6.5;
+  box(.25,.2,L,0x8a8a8a,0,5.9,-L/2,g); cyl(.03,.03,1.1,0x222222,0,5.35,0,g,6);
+  const sm=M(0xf5f0e6); cyl(.15,.6,.5,sm,0,4.6,0,g,12);
+  const bm=new THREE.MeshBasicMaterial({color:0x444444}); mesh(new THREE.SphereGeometry(.16,10,8),bm,0,4.3,0,g).castShadow=false;   // ampul gölge düşürmez (ışığı kesmesin)
+  const l=new THREE.PointLight(0xffe0a0,0,dist,1.3); l.position.set(0,4.2,0);
+  if(shadow){l.castShadow=true; l.shadow.mapSize.set(512,512); l.shadow.radius=4; l.shadow.bias=-.002;}   // salon lambasından eşyaların yumuşak gölgesi
+  g.add(l);
+  addDev(key,g,function(){const on=this.on;sm.emissive.set(on?0xffd27a:0);sm.emissiveIntensity=on?1.2:0;bm.color.set(on?0xfff3c4:0x444444);l.intensity=on?inten:0;},null,[0,4.62,.39]);
+  halo(D[key],0,4.2,0,0xffd27a,3.4);
+}
+makeLamp('lamp',-4,3.3,50,28,true);       // Salon
+makeLamp('klamp',-3.7,-2.5,38,18,false);  // Mutfak (yemek masasının üstü)
+makeLamp('blamp',4,3.3,38,18,false);      // Banyo
+/* Buzdolabı (Mutfak, arka duvar, sol köşeden uzak) */
+{ const g=new THREE.Group(); g.position.set(-6.6,0,-5.6);
+  const body=box(1.6,3.8,1.5,0xe8eef2,0,1.9,0,g); box(1.62,.05,1.52,0x555d66,0,2.9,0,g);
+  box(.1,.75,.12,0x8d99a3,.55,3.4,.78,g); box(.1,.75,.12,0x8d99a3,.55,1.8,.78,g);
+  const led=new THREE.MeshBasicMaterial({color:0x333333}); box(.22,.07,.04,led,-.5,3.65,.77,g);
+  addDev('fridge',g,function(){led.color.set(this.on?0x39ff88:0x333333);},function(t){body.position.x=this.on?Math.sin(t*60)*.004:0;},[-.45,2.2,.77]); }
+/* Fırın (Mutfak) – 2200 W */
+{ const g=new THREE.Group(); g.position.set(-1.6,0,-5.9);
+  box(1.1,1.1,1.0,0x9aa0a8,0,.55,0,g); box(1.1,.04,1.0,0x1c1f24,0,1.12,0,g);
+  const hob=M(0x2a2d33,{emissive:0}); for(const[x,z]of[[-.28,-.25],[.28,-.25],[-.28,.2],[.28,.2]])cyl(.15,.15,.02,hob,x,1.15,z,g,12);
+  const gl=M(0x14181f,{emissive:0}); box(.85,.5,.04,gl,0,.5,.51,g); box(.9,.05,.05,0xcfd6dc,0,.82,.55,g);
+  addDev('oven',g,function(){gl.emissive.set(this.on?0xff6a1a:0);gl.emissiveIntensity=this.on?1:0;hob.emissive.set(this.on?0xff3a10:0);hob.emissiveIntensity=this.on?.9:0;},
+    function(t){if(this.on)gl.emissiveIntensity=.8+.2*Math.sin(t*4);},[.42,.97,.53]);
+  halo(D.oven,0,.6,.7,0xff7a2a,2.2); }
+/* Bulaşık makinesi (Mutfak) – 1800 W */
+{ const g=new THREE.Group(); g.position.set(-4.7,0,-5.9);
+  const body=box(1.1,.9,1.0,0xe3e7eb,0,.45,0,g); box(1.14,.05,1.04,0x8b5e3c,0,.925,0,g); box(.9,.1,.03,0x30343b,0,.78,.51,g); box(.7,.04,.04,0xcfd6dc,0,.62,.53,g);
+  const led=new THREE.MeshBasicMaterial({color:0x333333}); box(.08,.05,.03,led,.38,.78,.53,g);
+  addDev('dish',g,function(){led.color.set(this.on?0x4fc3ff:0x333333);},function(t){body.position.x=this.on?Math.sin(t*45)*.006:0;},[-.35,.45,.51]); }
+/* Televizyon (Salon, sol duvar) */
+{ const g=new THREE.Group(); g.position.set(-7.55,0,3.2); g.rotation.y=Math.PI/2;
+  box(2.2,.8,.9,0x7a5a3a,0,.4,0,g); box(.3,.4,.2,0x222222,0,1,0,g); box(2.1,1.25,.14,0x181818,0,1.85,0,g);
+  const scr=M(0x050505,{emissive:0}); box(1.9,1.05,.03,scr,0,1.85,.09,g);
+  const l=new THREE.PointLight(0x6f9bff,0,9,1.5); l.position.set(0,1.8,1.2); g.add(l);
+  addDev('tv',g,function(){if(!this.on){scr.emissive.set(0);l.intensity=0;}},
+    function(t){if(this.on){scr.emissive.setHSL(.58+.04*Math.sin(t*3),.75,.45+.1*Math.sin(t*9));scr.emissiveIntensity=1.1;l.intensity=7+2*Math.sin(t*9);}},[.8,.45,.46]);
+  halo(D.tv,0,1.85,.55,0x6f9bff,2.8); }
+/* PC masası (Çalışma odası) */
+{ const g=new THREE.Group(); g.position.set(4.6,0,-5.7);
+  box(2.8,.12,1.2,0x8b5e3c,0,1.4,0,g); for(const x of[-1.3,1.3])box(.12,1.4,1,0x6b4a2f,x,.7,0,g);
+  box(.15,.5,.15,0x222222,0,1.7,-.2,g); box(.5,.05,.35,0x222222,0,1.5,-.2,g); box(1.25,.75,.06,0x151515,0,2.25,-.25,g);
+  const scr=M(0x050505,{emissive:0}); box(1.12,.62,.02,scr,0,2.25,-.21,g); box(.9,.04,.3,0x2b2b2b,0,1.48,.3,g); box(.45,.95,.8,0x1c1c24,1,1.95,0,g);
+  const rgb=new THREE.MeshBasicMaterial({color:0x222222}); box(.05,.75,.02,rgb,1,1.95,.41,g);
+  const c=new THREE.Group(); c.position.set(0,0,1); g.add(c); box(.9,.12,.9,0x2f3b52,0,.95,0,c); box(.9,.9,.12,0x2f3b52,0,1.45,.45,c); cyl(.07,.07,.9,0x333333,0,.45,0,c,8);
+  const l=new THREE.PointLight(0x9fd0ff,0,6,1.5); l.position.set(0,2.2,.8); g.add(l);
+  addDev('pc',g,function(){if(!this.on){scr.emissive.set(0);rgb.color.set(0x222222);l.intensity=0;}},
+    function(t){if(this.on){scr.emissive.set(0x2d6bd6);scr.emissiveIntensity=.9+.15*Math.sin(t*5);rgb.color.setHSL((t*.35)%1,1,.55);l.intensity=4;}},[1,1.4,.41]);
+  halo(D.pc,0,2.25,.35,0x4f8fff,2.0); }
+/* Masa lambası (Çalışma odası) */
+{ const g=new THREE.Group(); g.position.set(3.7,1.46,-5.9);
+  cyl(.12,.14,.03,0x222222,0,0,0,g,10); cyl(.015,.015,.5,0x333333,0,.26,0,g,6);
+  const hm=M(0xd0342c); cyl(.06,.14,.14,hm,.1,.55,.05,g,10);
+  const l=new THREE.PointLight(0xfff0c0,0,7,1.5); l.position.set(.1,.5,.15); g.add(l);
+  addDev('dlamp',g,function(){hm.emissive.set(this.on?0xffd27a:0);hm.emissiveIntensity=this.on?1:0;l.intensity=this.on?9:0;});
+  halo(D.dlamp,.1,.5,.05,0xffd27a,1.4); }
+/* Elektrikli ısıtıcı (Çalışma odası) – 1500 W */
+{ const g=new THREE.Group(); g.position.set(1.4,0,-5.9);
+  box(.7,.75,.22,0xdfe3e7,0,.5,0,g); for(const x of[-.25,.25])box(.06,.14,.3,0x333333,x,.07,0,g);
+  const gr=M(0x4a4f57,{emissive:0}); box(.58,.5,.03,gr,0,.5,.12,g);
+  const l=new THREE.PointLight(0xff8a3a,0,6,1.6); l.position.set(0,.6,.8); g.add(l);
+  addDev('heater',g,function(){gr.emissive.set(this.on?0xff5a14:0);gr.emissiveIntensity=this.on?1:0;if(!this.on)l.intensity=0;},
+    function(t){if(this.on){gr.emissiveIntensity=.8+.25*Math.sin(t*3);l.intensity=5;}},[.22,.85,.12]);
+  halo(D.heater,0,.5,.4,0xff7a2a,2.2); }
+/* Klima (Salon, sol duvar) */
+{ const g=new THREE.Group(); g.position.set(-7.72,4.6,3.2); g.rotation.y=Math.PI/2;
+  box(2.4,.75,.55,0xf5f7f9,0,0,0,g); const lv=box(2.1,.08,.4,0x9aa5ad,0,-.36,.1,g);
+  const led=new THREE.MeshBasicMaterial({color:0x333333}); box(.12,.07,.03,led,.9,.12,.28,g);
+  const fx=[]; for(let i=0;i<16;i++){const p=mesh(new THREE.IcosahedronGeometry(.08,0),M(0xd8f3ff,{emissive:0x8fdcff,emissiveIntensity:.6,transparent:true,opacity:.75}),0,0,0,g);
+    p.castShadow=false;p.visible=false;p.userData={x:(Math.random()-.5)*1.8,ph:i/16,keep:true};fx.push(p);}
+  addDev('ac',g,function(){led.color.set(this.on?0x39ff6a:0x333333);},
+    function(t,dt){lv.rotation.x+=((this.on?.55:0)-lv.rotation.x)*Math.min(1,dt*6);
+      fx.forEach(p=>{p.visible=this.on;if(!this.on)return;const f=(t*.5+p.userData.ph)%1;
+        p.position.set(p.userData.x+Math.sin(t*2+p.userData.ph*9)*.1,-.45-f*2.6,.35+f*1.4);p.scale.setScalar(1-f*.8);});},[-.9,0,.29]); }
+/* Çamaşır makinesi (Banyo / Çamaşır odası) */
+{ const g=new THREE.Group(); g.position.set(6.2,0,1.2);
+  const body=box(1.7,2,1.6,0xf0f2f4,0,1,0,g); box(1.5,.3,.05,0x30343b,0,1.78,.81,g);
+  const led=new THREE.MeshBasicMaterial({color:0x333333}); box(.1,.1,.03,led,.55,1.78,.84,g);
+  mesh(new THREE.TorusGeometry(.5,.08,8,18),M(0x9aa5ad),0,.95,.82,g);
+  const gm=M(0x7fb6d9,{transparent:true,opacity:.65,emissive:0}); cyl(.46,.46,.05,gm,0,.95,.8,g,18).rotation.x=Math.PI/2;
+  const dr=new THREE.Group(); dr.position.set(0,.95,.78); g.add(dr); box(.7,.12,.02,0xe4572e,0,0,0,dr); box(.12,.7,.02,0xffb02e,0,0,0,dr);
+  addDev('wm',g,function(){led.color.set(this.on?0xff8a1f:0x333333);gm.emissive.set(this.on?0x2a6e99:0);},
+    function(t,dt){if(this.on){dr.rotation.z-=dt*7;body.position.x=Math.sin(t*55)*.012;}else body.position.x=0;},[-.55,1.78,.84]); }
+/* Termosifon (Banyo) – 1800 W, yer tipi su ısıtıcı */
+{ const g=new THREE.Group(); g.position.set(3.9,0,1.0);
+  cyl(.4,.4,1.7,0xf1f3f5,0,.95,0,g,18); cyl(.42,.42,.08,0x9aa5ad,0,.1,0,g,18); cyl(.04,.04,.4,0x8d99a3,-.15,2.0,0,g,8); cyl(.04,.04,.4,0xd0342c,.15,2.0,0,g,8);
+  const led=new THREE.MeshBasicMaterial({color:0x333333}); box(.12,.06,.03,led,0,1.5,.41,g);
+  addDev('geyser',g,function(){led.color.set(this.on?0xff8a1f:0x333333);},function(t){if(this.on)led.color.setHSL(.07,1,.45+.15*Math.sin(t*4));},[0,1.15,.405]);
+  halo(D.geyser,0,1.5,.5,0xff8a3a,1.6); }
+/* Güneş paneli (çatı) – gündüz güneşi izler; çatı iskeletinin arka yamacına oturur */
+let panelPivot, panelMat;
+{ const g=new THREE.Group(); g.position.set(3.4,7.7,-3.5);
+  for(const x of[-1.1,1.1])box(.15,.7,.15,0x666b73,x,-.5,0,g);
+  panelPivot=new THREE.Group(); g.add(panelPivot);
+  panelMat=M(0x1d3f8f,{emissive:0x000000}); box(3.1,.08,1.8,panelMat,0,0,0,panelPivot);
+  for(let i=-1;i<=1;i++)box(.03,.09,1.7,0xcfd8e6,i*1,0,0,panelPivot);
+  box(3.1,.09,.03,0xcfd8e6,0,0,0,panelPivot);
+  addDev('solar',g,function(){},function(){const h=(simMin%1440)/60,a=clamp((h-8)/9,0,1)*Math.PI;
+    panelPivot.rotation.z=-Math.cos(a)*.9; panelMat.emissive.set(this.on&&solarW()>0?0x0a2a6a:0);panelMat.emissiveIntensity=.8;}); }
+
+/* ================== GARAJ + ELEKTRİKLİ ARAÇ + WALLBOX ================== */
+const evLed=new THREE.MeshBasicMaterial({color:0x1d5a3a}), wbLed=new THREE.MeshBasicMaterial({color:0x1d5a3a}), wbTm=new THREE.MeshBasicMaterial(), packTm=new THREE.MeshBasicMaterial(), _ledc=new THREE.Color();
+const wbBars=[], carG=new THREE.Group(), wbG=new THREE.Group(), glM=new THREE.MeshBasicMaterial({color:0x666666});
+const gLight=new THREE.PointLight(0xdfe8ff,0,22,1.3); gLight.position.set(GX,3.9,-.3); scene.add(gLight);
+{ box(9.2,.5,13.6,0x2a2f3d,GX,-.65,-.3,scene); box(8.8,.4,13,0x5a606b,GX,-.2,-.3,scene);
+  box(.9,.41,1.8,0x5a606b,8.35,-.195,3.5,scene);                                                        // kapı eşiği (ev ↔ garaj)
+  box(.08,.02,8,0xf5d442,GX-3.4,.02,-1.0,scene); box(.08,.02,8,0xf5d442,GX+3.4,.02,-1.0,scene);
+  box(9.0,4.2,.3,0xdcd6c8,GX,2.1,-6.85,scene); box(.3,4.2,13.6,0xcfc8ba,17.6,2.1,-.3,scene);
+  const roof=box(9.4,.12,13.8,M(0x9fd8ff,{transparent:true,opacity:.2,depthWrite:false}),GX,4.25,-.3,scene); roof.castShadow=false; roof.userData.keep=true; lowHide.push(roof);   // yarı şeffaf çatı
+  for(const x of[8.7,17.6])cyl(.1,.1,4.2,0x5b6572,x,2.1,6.1,scene,8); box(9,.14,.14,0x5b6572,GX,4.2,6.1,scene); box(.14,.14,12.8,0x5b6572,8.7,4.2,-.3,scene);
+  box(1.6,.07,.3,glM,GX,4.15,-.3,scene);
+  /* araç (ön = +z) */
+  carG.position.set(GX,0,-3.0); carG.userData.evx=true; scene.add(carG);
+  const body=M(0x2f6fd6,{metalness:.2,roughness:.55}), glass=M(0x9fc9e6,{transparent:true,opacity:.7});
+  box(1.9,.55,4.4,body,0,.65,0,carG); box(1.7,.1,1.1,body,0,.97,1.5,carG); box(1.6,.5,2.4,glass,0,1.2,-.2,carG); box(1.65,.07,1.9,body,0,1.48,-.2,carG);
+  for(const sx of[-1,1])for(const sz of[-1.4,1.4])cyl(.36,.36,.26,0x15171a,sx*.98,.36,sz,carG,12).rotation.z=Math.PI/2;
+  const hl=new THREE.MeshBasicMaterial({color:0xfff6d0}), tl2=new THREE.MeshBasicMaterial({color:0xd0302c});
+  for(const sx of[-.6,.6]){box(.35,.12,.04,hl,sx,.72,2.21,carG);box(.35,.1,.04,tl2,sx,.75,-2.21,carG);}
+  const pack=box(1.5,.16,3.2,0x2b2f36,0,.3,0,carG); pack.userData.tm=packTm;                          // batarya paketi (termalde ısınır)
+  box(.05,.1,.22,evLed,-.96,.9,-1.7,carG);                                                              // şarj LED'i (nefes alır)
+  /* Wallbox (garaj arka duvarı) */
+  wbG.position.set(12.0,1.45,-6.53); wbG.userData.evx=true; wbG.userData.tm=wbTm; scene.add(wbG);
+  box(.55,.85,.2,0xf4f6f8,0,0,0,wbG); box(.4,.5,.02,0x14181f,0,.04,.11,wbG); box(.3,.06,.02,wbLed,0,.3,.115,wbG);
+  for(let i=0;i<5;i++){const m=new THREE.MeshBasicMaterial({color:0x1b2430});box(.05,.12,.02,m,-.12+i*.06,.04,.12,wbG);wbBars.push(m);}
+  cyl(.05,.05,.14,0x2b3038,.18,-.36,.1,wbG,8);
+}
+addDev('ev',new THREE.Group(),function(){},function(t){
+  const br=.35+.65*(.5+.5*Math.sin(t*2.2)), st=evState;
+  if(st==='chg'){evLed.color.setRGB(.1*br,br,.45*br);wbLed.color.setRGB(.1*br,.65*br,br);}                // nefes alma efekti
+  else if(st==='wait'){const a=.5+.5*Math.sin(t*1.2);evLed.color.setRGB(a,.6*a,0);wbLed.color.setRGB(a,.6*a,0);}
+  else if(st==='full'){evLed.color.set(0x39ff88);wbLed.color.set(0x39ff88);}
+  else{evLed.color.set(0x1d5a3a);wbLed.color.set(0x1d5a3a);}
+  const f=evSoc/EV_KWH*5; wbBars.forEach((m,i)=>{const k=clamp(f-i,0,1)*(st==='chg'&&i===Math.floor(f)?.55+.45*Math.sin(t*5):1);m.color.set(0x1b2430).lerp(_ledc.set(st==='chg'?0x38a3ff:0x39ff88),k);});
+});
+D.ev.ev=true; Object.defineProperty(D.ev,'W',{get(){return evMode==='wall'?EV_WALL:EV_STD}});
+
+/* ---- Ana sigorta kutusu (mutfak arka duvarında) ---- */
+const fuseG=new THREE.Group(); fuseG.position.set(-3.3,2.6,-6.4); fuseG.userData.fuse=true; scene.add(fuseG);
+const fuseBodyM=M(0x5b6572,{emissive:0});                                                                   // atınca kırmızı yanıp söner
+box(.95,1.3,.18,fuseBodyM,0,0,0,fuseG); box(.82,1.15,.04,0xb8c0c8,0,0,.11,fuseG);
+for(let i=0;i<3;i++)box(.18,.3,.05,0x2c3138,-.25+i*.25,-.25,.14,fuseG);
+const lever=new THREE.Group(); lever.position.set(0,.2,.16); fuseG.add(lever); box(.14,.4,.08,0xd0342c,0,.18,0,lever); box(.34,.12,.06,0x222,0,0,0,lever);
+const fuseLed=new THREE.MeshBasicMaterial({color:0x39ff88}); box(.1,.1,.03,fuseLed,.3,.45,.14,fuseG);
+const fuseCv=document.createElement('canvas'); fuseCv.width=128; fuseCv.height=32; const fuseTex=new THREE.CanvasTexture(fuseCv);
+function setFuseLabel(){const g=fuseCv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,128,32);g.fillStyle='#111';g.font='bold 24px sans-serif';g.textAlign='center';g.fillText(IMAX+' A',64,25);fuseTex.needsUpdate=true;}
+box(.5,.12,.02,new THREE.MeshBasicMaterial({map:fuseTex}),-.1,.45,.14,fuseG);                                // sigorta kapasitesi etiketi
+const fuseHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff2a1a,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+fuseHalo.scale.set(3,3,1); fuseHalo.position.set(0,0,.4); fuseHalo.visible=false; fuseG.add(fuseHalo);
+/* ---- DİNAMİK ANA SİGORTA: kurulu güç (EV Wallbox hariç) × %62,5 / 220 V → en yakın standart kademe (16–40 A) ---- */
+const homeDevs=()=>devices.filter(d=>!d.solar&&!d.ev);
+function updateFuse(ann){
+  const kw=homeDevs().reduce((s,d)=>s+d.Wo,0), need=kw*FUSE_RATIO/V, n=STD_FUSE.reduce((b,a)=>Math.abs(a-need)<Math.abs(b-need)?a:b);
+  const old=IMAX; IMAX=n; setFuseLabel();
+  $('fuseNote').textContent=`Kurulu güç ${num(kw,0)} W (EV hariç) × %62,5 ÷ 220 V ≈ ${num(need,1)} A → ${n} A standart kademe`;
+  if(ann&&n!==old)card('Ana Sigorta Güncellendi',`${homeDevs().length} cihaz · kurulu güç ${num(kw,0)} W → ana sigorta ${old} A → ${n} A`,'good',6);
+}
+updateFuse(false);
+
+/* ---- Ev bataryası (Powerwall tarzı, sol duvarda, salon) ---- */
+const batG=new THREE.Group(); batG.position.set(-7.86,0,5.4); batG.rotation.y=Math.PI/2; batG.userData.bat=true; scene.add(batG);
+const batTm=new THREE.MeshBasicMaterial(); batG.userData.tm=batTm;
+box(1.2,1.9,.26,0xf4f6f8,0,1.35,0,batG); box(1.24,.12,.3,0x2b3038,0,2.35,0,batG); box(1.24,.1,.3,0x2b3038,0,.42,0,batG); box(.9,1.35,.03,0x14181f,0,1.4,.14,batG);
+const batLed=[]; for(let i=0;i<10;i++){const m=new THREE.MeshBasicMaterial({color:0x1b2430}); box(.7,.07,.02,m,0,.86+i*.12,.16,batG); batLed.push(m);}  // 10 LED bar = %0–100
+const ledOff=new THREE.Color(0x1b2430), ledOn=new THREE.Color();
+function updateBat(t){
+  const p=soc/BAT_KWH, fill=p*10; ledOn.set(p>.4?0x39ff88:p>.2?0xffb02e:0xff3b30);
+  batLed.forEach((m,i)=>{let k=clamp(fill-i,0,1); if(batFlow>20&&i===Math.floor(fill))k*=.6+.4*Math.sin(t*6); m.color.copy(ledOff).lerp(ledOn,k);});  // şarjda üst çubuk yanıp söner
+}
+/* ---- Bulutlar ve yağmur ---- */
+const clouds=[], cloudMat=M(0xffffff,{transparent:true,opacity:0});
+[[-20,16,-14],[10,18,-20],[32,15,-6],[-26,17,10],[4,19,-10],[22,16,24],[-8,17,30]].forEach(q=>{const g=new THREE.Group(); g.position.set(...q);
+  for(let i=0;i<4;i++){const c=mesh(new THREE.IcosahedronGeometry(1.4+Math.random()*.8,0),cloudMat,(i-1.5)*1.9,Math.random()*.5,Math.random()*1.4-.7,g); c.castShadow=c.receiveShadow=false; c.userData.keep=true;}
+  g.userData.sp=.15+Math.random()*.15; scene.add(g); clouds.push(g);});
+const rainPos=new Float32Array(RAIN_N*6), rainSp=new Float32Array(RAIN_N), rainG=new THREE.BufferGeometry();
+rainG.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rainMat=new THREE.LineBasicMaterial({color:0xa9c7ff,transparent:true,opacity:0}), rain=new THREE.LineSegments(rainG,rainMat); rain.frustumCulled=false; scene.add(rain);
+function spawn(i,top){const x=-32+Math.random()*80,z=-22+Math.random()*64,y=top?14+Math.random()*2:Math.random()*14; rainSp[i]=14+Math.random()*6; rainPos.set([x,y,z,x,y-.5,z],i*6);}   // yeni geniş alan: x −32…48, z −22…42
+for(let i=0;i<RAIN_N;i++)spawn(i,false);
+function updateRain(dt){
+  if(rainVis<.02){rain.visible=false;return;} rain.visible=true; rainMat.opacity=.55*rainVis;
+  for(let i=0;i<rainN;i++){const j=i*6,dy=rainSp[i]*dt; rainPos[j+1]-=dy; rainPos[j+4]-=dy;
+    const inside=rainPos[j]>-8.5&&rainPos[j]<8.5&&rainPos[j+2]>-7&&rainPos[j+2]<7;   // evin üstü kapalı gibi: içeriye yağmur girmez
+    const inG=rainPos[j]>8.5&&rainPos[j]<17.8&&rainPos[j+2]>-7.2&&rainPos[j+2]<6.5;   // garaj çatısı
+    if(rainPos[j+1]<(inside?6.1:inG?4.3:-.3))spawn(i,true);}
+  rainG.attributes.position.needsUpdate=true;
+}
+
+/* ================== ENERJİ AKIŞ KABLOLARI ================== */
+/* Watt → renk: düşük güçte mavi/yeşil, orta güçte sarı/turuncu, ≥1500 W parlak kırmızı (load = P / 2000 W) */
+const WS=[[0,0x37a8ff],[.12,0x37e0a8],[.3,0xffe03a],[.55,0xff8a1f],[.75,0xff2a2a],[1,0xff2a2a]];
+const _wc=new THREE.Color();
+function wattColor(l,out){l=clamp(l,0,1);for(let i=1;i<WS.length;i++){if(l<=WS[i][0]){const a=WS[i-1],b=WS[i];return out.set(a[1]).lerp(_wc.set(b[1]),(l-a[0])/(b[0]-a[0]||1));}}return out.set(0xff2a2a);}
+const N=16, cA=new THREE.Color(0x37d6ff), tc=new THREE.Color(), vv=new THREE.Vector3();
+function makeCable(pts){
+  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)),false,'catmullrom',.3);
+  const tm=new THREE.MeshBasicMaterial({color:0x3a3f4a}), tube=new THREE.Mesh(new THREE.TubeGeometry(curve,30,.018,5),tm); tube.userData.keep=true; scene.add(tube);
+  const pg=new THREE.BufferGeometry(); pg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*3),3));
+  const pm=new THREE.PointsMaterial({size:.12,map:glowTex,color:0x37d6ff,transparent:true,opacity:1,depthWrite:false,blending:THREE.AdditiveBlending}), pt=new THREE.Points(pg,pm); pt.frustumCulled=false; pt.userData.keep=true; scene.add(pt);
+  let r=-1;
+  return {set(load,on,t,col,rev){
+    const nr=on?.02+.05*load:.018;
+    if(Math.abs(nr-r)>.012){r=nr;tube.geometry.dispose();tube.geometry=new THREE.TubeGeometry(curve,30,r,5);}  // yüke göre kalınlaşır (yalnızca belirgin değişimde yeniden üretilir)
+    if(col)tc.copy(col); else wattColor(load,tc);                                                               // güce göre renk
+    tm.color.set(on?tc:0x3a3f4a); pm.color.copy(tc); pm.size=.14+.3*load; pt.visible=on&&!thermal; if(!on)return;   // kapalıysa akış anında durur
+    const a=pg.attributes.position, sp=.15+1.5*load; for(let i=0;i<N;i++){const u=((t*sp)+i/N)%1;curve.getPoint(rev?1-u:u,vv);a.setXYZ(i,vv.x,vv.y,vv.z);} a.needsUpdate=true;}};
+}
+/* Hatlar ana sigorta kutusundan (FB) çıkar:
+   TR = tavandan sol duvara inen ana hat (salon: TV, klima, batarya) · CORR = zemin koridoru x=2.5 (kapı boşluğundan banyoya) · railC = tavan kirişi (lambalar) */
+const FB=[-3.3,2.3,FZ], LT=[-7.85,2.3,-5.4], TR=[[-4.6,4.4,FZ],[-7.85,4.4,-6.2],LT];
+const CORR=[[-1,2.6,FZ],[1.2,2.3,FZ],[CX,.3,FZ],[CX,.12,-5.2]];
+const railC=(x,z)=>[FB,[FB[0],5.5,FZ],[x,5.8,FZ],[x,5.8,z]];
+D.lamp.cable=makeCable(railC(-4,3.3));
+D.klamp.cable=makeCable(railC(-3.7,-2.5));
+D.blamp.cable=makeCable(railC(4,3.3));
+D.fridge.cable=makeCable([FB,[-4.8,1.8,FZ],[-5.75,.8,-5.7]]);
+D.oven.cable=makeCable([FB,[-2.7,2.2,FZ],[-1.75,1.2,-6.0]]);
+D.dish.cable=makeCable([FB,[-3.9,1.5,FZ],[-4.5,.95,-5.7]]);
+D.tv.cable=makeCable([FB,...TR,[-7.85,2.3,3.2],[-7.55,1.2,3.2]]);
+D.ac.cable=makeCable([FB,...TR,[-7.85,2.3,1.9],[-7.8,3.4,2.5],[-7.7,4.2,3.2]]);
+D.pc.cable=makeCable([FB,[-1.5,2.7,FZ],[2.0,2.7,FZ],[3.4,1.5,-5.9]]);
+D.dlamp.cable=makeCable([FB,[-1.5,2.9,FZ],[2.0,2.9,FZ],[3.7,1.65,-6.1]]);
+D.heater.cable=makeCable([FB,[-1.0,2.5,FZ],[.6,1.8,FZ],[1.4,.9,-6.0]]);
+D.wm.cable=makeCable([FB,...CORR,[CX,.12,1.7],[4.6,.12,1.8],[5.3,.45,1.4]]);
+D.geyser.cable=makeCable([FB,...CORR,[CX,.12,.7],[3.0,.9,.8],[3.5,1.0,.95]]);
+D.ev.cable=makeCable([FB,[-1,3.3,FZ],[7.0,3.3,-6.4],[10.2,3.0,-6.45],[12.0,1.95,-6.4]]);          // sigorta kutusu → garaj hattı → Wallbox
+D.ev.cable2=makeCable([[12.15,1.05,-6.4],[12.3,.5,-5.9],[11.4,.3,-5.2],[12.14,.9,-4.75]]);          // Wallbox → aracın şarj girişi
+const solCable=makeCable([[3.4,7.1,-4.0],[2.0,6.2,-6.2],[-1.0,4.5,FZ],FB]);
+const cGreen=new THREE.Color(0x4fe08a), cAmber=new THREE.Color(0xffc247);
+const batCable=makeCable([FB,...TR,[-7.85,2.3,4.8],[-7.75,2.4,5.4]]);   // şarjda yeşil (kutu→batarya), deşarjda turuncu (ters yön)
+
+/* ================== ÇEVRE · DIŞ CEPHE · MAHALLE ================== */
+const envM=(c,o={})=>new THREE.MeshLambertMaterial({color:c,flatShading:true,...o});
+const boxG=new THREE.BoxGeometry(1,1,1), _o=new THREE.Object3D();
+function slab(w,d,c,x,z,y=-.38,h=.04){const m=new THREE.Mesh(boxG,envM(c));m.scale.set(w,h,d);m.position.set(x,y,z);m.userData.keep=true;scene.add(m);return m;}   // gölge yok
+/* InstancedMesh: q=[x,y,z,[sx,sy,sz],ry]; castShadow=false → yalnızca ana ev gölge düşürür */
+function inst(geo,mat,list){const im=new THREE.InstancedMesh(geo,mat,list.length);
+  list.forEach((q,i)=>{_o.position.set(q[0],q[1],q[2]);_o.rotation.set(0,q[4]||0,0);_o.scale.set(...(q[3]||[1,1,1]));_o.updateMatrix();im.setMatrixAt(i,_o.matrix);});
+  im.userData.keep=true;im.frustumCulled=false;im.castShadow=im.receiveShadow=false;scene.add(im);return im;}
+/* zemin, yollar, kaldırımlar, yaya geçidi */
+const grass=slab(220,220,0x3f7d3a,2,6,-.42,.02), grassM=grass.material;
+slab(220,6,0x30343b,2,20.5,-.37);                                   // asfalt mahalle yolu (z 17.5…23.5)
+slab(220,2.2,0xb9b9b0,2,16.4,-.38); slab(220,2.2,0xb9b9b0,2,24.6,-.38);   // kaldırımlar
+slab(220,.22,0xd2d2ca,2,17.6,-.3,.12); slab(220,.22,0xd2d2ca,2,23.4,-.3,.12);   // bordürler
+slab(1.4,7.2,0xcfc6b4,-5,11.95,-.37);                               // kapıdan kaldırıma yürüyüş yolu
+slab(5,11.6,0x8a8d93,GX,11.8,-.37);                                 // garaj yolu (driveway): garajdan ana yola
+inst(boxG,envM(0xf5f5f5),[...Array(40)].map((_,i)=>[-50+i*4,-.34,20.5,[1.8,.02,.15]]));        // orta yol çizgisi
+inst(boxG,envM(0xf5f5f5),[...Array(8)].map((_,i)=>[-12+i*.7,-.34,20.5,[.4,.02,5.6]]));        // yaya geçidi
+/* çit: paylaşılan geometri, instanced direk + ray (yürüyüş yolu ve garaj yolu için boşluk) */
+const posts=[],rails=[];
+function fence(x1,z1,x2,z2,gaps=[]){const L=Math.hypot(x2-x1,z2-z1),n=Math.ceil(L/1.8),dx=(x2-x1)/n,dz=(z2-z1)/n,ry=Math.abs(dz)>Math.abs(dx)?Math.PI/2:0;
+  for(let i=0;i<=n;i++){const x=x1+dx*i,z=z1+dz*i; if(gaps.some(g=>x>g[0]&&x<g[1]))continue; posts.push([x,.1,z,[.1,1,.1]]);
+    if(i<n){const mx=x+dx/2; if(gaps.some(g=>mx>g[0]&&mx<g[1]))continue; const s=[Math.hypot(dx,dz),.08,.05]; rails.push([mx,.15,z+dz/2,s,ry],[mx,.5,z+dz/2,s,ry]);}}}
+fence(-17,13.5,25,13.5,[[-5.9,-4.1],[10.5,15.7]]); fence(-17,-13,-17,13.5); fence(25,-13,25,13.5); fence(-17,-13,25,-13);
+inst(boxG,envM(0xe9e2d0),posts); inst(boxG,envM(0xe9e2d0),rails);
+/* ağaçlar ve çalılar */
+const TR_=[[-14,-9],[-14,3],[22,-10],[23,3],[-11,10],[1,-10.5],[7,-11],[20,10],[-30,10],[40,8],[-20,32],[46,32],[-44,-6]];
+inst(new THREE.CylinderGeometry(.18,.25,2,6),envM(0x6b4a2f),TR_.map(q=>[q[0],.6,q[1]]));
+inst(new THREE.IcosahedronGeometry(1.4,0),envM(0x2f8a4a),TR_.map((q,i)=>{const s=.9+((i*37)%10)/25;return[q[0],2.8,q[1],[s,s,s]];}));
+inst(new THREE.IcosahedronGeometry(.6,0),envM(0x3a9a55),[[-7.6,-.1,7.6],[-2.2,-.1,7.6],[2.2,-.1,7.6],[5.8,-.1,7.6],[-15.5,-.1,12],[24,-.1,12],[-12,-.1,-12],[21,-.1,-12]]);
+/* sokak lambaları: emissive ampul + paylaşılan sprite parıltı (PointLight yok) */
+const LX=[-24,-10,4,18,32], lampBulbM=new THREE.MeshBasicMaterial({color:0x666666}), lampSpM=new THREE.SpriteMaterial({map:glowTex,color:0xffe2a0,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}), lampSp=[];
+inst(new THREE.CylinderGeometry(.08,.1,1,6),envM(0x3a3f4a),LX.map(x=>[x,1.9,16.4,[1,4.6,1]]));
+inst(new THREE.SphereGeometry(.22,8,6),lampBulbM,LX.map(x=>[x,4.4,16.4]));
+LX.forEach(x=>{const s=new THREE.Sprite(lampSpM);s.position.set(x,4.3,16.4);s.scale.set(3.5,3.5,1);s.visible=false;s.userData.keep=true;scene.add(s);lampSp.push(s);});
+/* komşu evler (instanced gövde + çatı + gece yanan pencereler) */
+const NH=[[-36,-2,1],[42,-2,1],[-14,34,-1],[8,34,-1],[28,34,-1]], winM=new THREE.MeshBasicMaterial({color:0x2a3a4a});
+inst(boxG,envM(0xd9cdb8),NH.map(h=>[h[0],1.6,h[1],[8,4,6]]));
+inst(new THREE.ConeGeometry(1,1,4).rotateY(Math.PI/4),envM(0x9a4a3a),NH.map(h=>[h[0],4.7,h[1],[6.08,2.2,4.67]]));
+inst(boxG,winM,NH.flatMap(h=>[-2,2].map(o=>[h[0]+o,1.6,h[1]+h[2]*3.02,[1.2,1.1,.05]])));
+/* dış cephe: köşe kolonları, düşük ön duvar, cam bant, pencere pervazları, kapı, basamak, iskelet çatı */
+const frameM=envM(0xf2e6d0), glassM=new THREE.MeshBasicMaterial({color:0xa9d8ee,transparent:true,opacity:.12,depthWrite:false}), roofGM=new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.1,depthWrite:false});
+function eb(w,h,d,m,x,y,z,rx=0){const o=new THREE.Mesh(boxG,m);o.scale.set(w,h,d);o.position.set(x,y,z);o.rotation.x=rx;scene.add(o);return o;}
+for(const [x,z] of [[-8.2,6.7],[8.2,6.7],[8.2,-6.7],[-8.2,-6.7]])eb(.5,6.2,.5,frameM,x,3.1,z);       // köşe kolonları
+eb(2.8,.9,.3,frameM,-7,.45,6.7); eb(12.8,.9,.3,frameM,2,.45,6.7);                                    // ön duvar (kesit yüksekliği, kapı boşluğu x −5.6…−4.4)
+{const g=eb(16.8,5.1,.05,glassM,0,3.45,6.7); g.userData.keep=true; lowHide.push(g);}                  // ön cam bant (içeriyi kapatmaz)
+for(const x of[-3,0,3,6])eb(.1,5.1,.1,frameM,x,3.45,6.7);
+function wf(x,y,w,h){const z=6.75; eb(w+.2,.08,.1,frameM,x,y+h/2,z); eb(w+.2,.08,.1,frameM,x,y-h/2,z); eb(.08,h,.1,frameM,x-w/2,y,z); eb(.08,h,.1,frameM,x+w/2,y,z); eb(.05,h,.06,frameM,x,y,z); eb(w,.05,.06,frameM,x,y,z); eb(w+.4,.07,.25,frameM,x,y-h/2-.05,z+.1);}
+wf(-2.2,2.1,1.6,1.6); wf(2.6,2.1,1.6,1.6); wf(5.8,2.1,1.6,1.6);                                      // cam + pervazlı pencereler
+eb(.1,2.6,.1,frameM,-5.6,1.3,6.7); eb(.1,2.6,.1,frameM,-4.4,1.3,6.7); eb(1.3,.12,.1,frameM,-5,2.65,6.7);   // ana giriş kapısı kasası
+{const dg=new THREE.Group();dg.position.set(-5.55,0,6.7);dg.rotation.y=-1.1;scene.add(dg);const l=new THREE.Mesh(boxG,envM(0x7a4a2a));l.scale.set(1.1,2.5,.06);l.position.set(.55,1.25,0);dg.add(l);}  // açık kapı kanadı
+eb(1.8,.4,.7,frameM,-5,-.2,7.35); eb(1.8,.2,.7,frameM,-5,-.3,8.0);                                  // veranda basamakları
+eb(17.4,.14,.14,frameM,0,6.05,6.9); eb(17.4,.14,.14,frameM,0,6.05,-6.9); eb(.14,.14,13.8,frameM,-8.55,6.05,0); eb(.14,.14,13.8,frameM,8.55,6.05,0); // saçak kirişleri
+eb(17.6,.18,.18,frameM,0,7.7,0);                                                                    // mahya
+const RA=Math.atan(1.65/6.9), RL=Math.hypot(6.9,1.65);
+for(const x of[-8,-5.3,-2.7,0,2.7,5.3,8]){eb(.1,.1,RL,frameM,x,6.875,3.45,RA); eb(.1,.1,RL,frameM,x,6.875,-3.45,-RA);}   // çatı iskeleti (güneş paneli bu hatta oturur)
+{const a=eb(17.4,.04,RL,roofGM,0,6.875,3.45,RA),b=eb(17.4,.04,RL,roofGM,0,6.875,-3.45,-RA);a.userData.keep=b.userData.keep=true;lowHide.push(a,b);}
+/* gündüz/gece: çim kararır, lambalar ve komşu pencereleri yanar (sadece durum değişince materyal günceller) */
+let envNt=-1;
+function envUpdate(f){
+  grassM.color.setHex(0x3f7d3a).multiplyScalar(.3+.7*f);
+  const nt=f<.4?1:0; if(nt===envNt)return; envNt=nt;
+  lampBulbM.color.set(nt?0xfff2b0:0x666666); lampSpM.opacity=nt?.9:0; lampSp.forEach(s=>s.visible=!!nt); winM.color.set(nt?0xffd27a:0x2a3a4a);
+}
+/* ---- Düşük Grafik / Yüksek FPS: gölge kapalı, yağmur azalır, yarı saydam yüzeyler gizlenir, pixel ratio 1 ---- */
+function setLow(on){
+  low=on; $('lowBtn').classList.toggle('on',on);
+  renderer.shadowMap.enabled=!on; sun.castShadow=!on;
+  scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});
+  rainN=on?450:RAIN_N; rain.geometry.setDrawRange(0,rainN*2);
+  lowHide.forEach(o=>o.visible=!on);
+  renderer.setPixelRatio(on?1:Math.min(devicePixelRatio,1.5)); resize();
+}
+$('lowBtn').onclick=()=>setLow(!low);
+
+/* ================== SES (Web Audio, harici dosya yok) ================== */
+let ac=null, master, fanG, muted=false, lastAlarm=0;
+function audio(){
+  if(!ac){ ac=new(window.AudioContext||window.webkitAudioContext)(); master=ac.createGain(); master.gain.value=muted?0:.7; master.connect(ac.destination);
+    const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),dd=b.getChannelData(0); for(let i=0;i<dd.length;i++)dd[i]=Math.random()*2-1; noiseBuf=b;
+    const s=ac.createBufferSource(); s.buffer=b; s.loop=true; const f=ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=420;
+    fanG=ac.createGain(); fanG.gain.value=0; s.connect(f); f.connect(fanG); fanG.connect(master); s.start();
+    const o=ac.createOscillator(); o.frequency.value=100; const og=ac.createGain(); og.gain.value=.25; o.connect(og); og.connect(fanG); o.start(); }
+  if(ac.state==='suspended')ac.resume();
+}
+let noiseBuf;
+function blip(f1,f2,dur,type='square',vol=.12){
+  if(!ac)return; const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime; o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.connect(g); g.connect(master); o.start(t); o.stop(t+dur);
+}
+function blowSound(){ // "çat" + güç kesilme
+  if(!ac)return; const t=ac.currentTime, s=ac.createBufferSource(), g=ac.createGain(), f=ac.createBiquadFilter(); s.buffer=noiseBuf; f.type='highpass'; f.frequency.value=1200;
+  g.gain.setValueAtTime(.5,t); g.gain.exponentialRampToValueAtTime(.001,t+.35); s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t+.4);
+  blip(220,30,.7,'sine',.5);
+}
+$('muteBtn').onclick=()=>{muted=!muted; $('muteBtn').textContent='Ses: '+(muted?'Kapalı':'Açık'); if(master)master.gain.value=muted?0:.7; audio();};
+
+/* ================== OYUN DURUMU ================== */
+let simMin=0, speed=1, blown=false, over=0, ended=false, over240=false, thermal=false, selected=null, fl=null;
+let tIn=24, comfort=100, comfInt=0, fridgeOff=0, spoiled=false, invest=0, heatUntil=-1, priceMul=1, evI=0, match=null;
+let soc=1, batMode='auto', batChg=0, batDis=0, batFlow=0;                         // batarya: kWh, mod, toplam şarj/deşarj, anlık W
+let weather='sunny', wAuto=true, wFac=1, oc=0, rainVis=0, nextW=360+Math.random()*360;  // hava: verim çarpanı, bulutluluk, yağmur görünürlüğü
+let hist=[], nextS=0, gOpen=true, gT=0;   // P-t grafiği: örnekler (her 6 oyun dk), sonraki örnek zamanı, panel durumu
+let impKwh=0, expKwh=0, prodKwh=0, revenue=0; const kTou=[0,0,0], cTou=[0,0,0];
+let evSoc=EV_KWH*.2, evMode='wall', smartNight=false, evW=0, evState='idle', evCost=0, evImp=0, evStored=0, evH=.04, evHP=.04;   // EV: %20 başlar
+const tOut = h => 29+6*Math.sin(2*Math.PI*(h-9)/24) + (simMin<heatUntil?5:0);
+const P = d => d.solar?0:blown?0:d.ev?evW:(!d.plugged?0:(d.on?d.W:d.sb));                 // sigorta atınca tüm ev enerjisiz
+const consW = () => devices.reduce((s,d)=>s+P(d),0);                                          // toplam güç (enerji, fatura, grafik)
+const houseW = () => devices.reduce((s,d)=>s+(d.ev&&evMode==='wall'?0:P(d)),0);             // ana sigortadan geçen güç (Wallbox ayrı 40 A hat)
+const solarW = () => { const h=(simMin%1440)/60; return D.solar.on&&!blown&&h>=8&&h<17 ? SOLAR_W*Math.sin(Math.PI*(h-8)/9)*wFac : 0; };
+
+function card(title,text,kind='',sec=7){
+  const c=document.createElement('div'); c.className='card glass '+kind; c.innerHTML=(title?`<b>${title}</b>`:'')+text; $('cards').appendChild(c);
+  if(sec)setTimeout(()=>c.remove(),sec*1000);
+}
+const EVENTS=[
+  {d:3,h:8,t:'heat'},{d:7,h:15,t:'match'},{d:12,h:9,t:'price'},{d:17,h:7,t:'heat'},{d:23,h:14,t:'match'},{d:27,h:10,t:'heat'}
+].map(e=>({...e,at:(e.d-1)*1440+e.h*60}));
+function fire(e){
+  if(e.t==='heat'){heatUntil=e.at+1440; if(wAuto)setWeather('sunny',false); card('Sıcak Hava Dalgası','Bugün dışarısı 40°C! Oda ısınırsa konforun düşer, klimayı unutma.','bad');}
+  if(e.t==='price'){priceMul=1.15; card('Elektriğe %15 Zam Geldi!','Tüm birim fiyatlar artık %15 daha pahalı. Verimli cihazlar daha değerli.','bad');}
+  if(e.t==='match'){const s=(e.d-1)*1440+20*60; match={s,e:s+120,ok:0}; card('Arkadaşlar Maç İzlemeye Geliyor','Bu akşam 20:00–22:00 arası TV ve ışık açık kalmalı. Başarırsan +10 konfor!','good',9);}
+}
+
+/* ---- Cihaz kontrolü ---- */
+function setModel(d,m,free){
+  d.model=m; if(m==='new'&&free)d.bought=true; if(m==='new'&&!d.bought){d.bought=true; invest+=d.pr; card('Yeni cihaz alındı',`${d.name} A+++ oldu. Yatırım: ${tl(d.pr)}`,'good',4);}
+  if(d.tag)d.tag.color.set(m==='new'?0x1faa59:0xe8742a);
+}
+function toggleDev(d){
+  if(blown){card('Elektrik yok!','Önce mutfaktaki ana sigorta şalterini kaldır.','bad',3);return;}
+  if(!d.plugged){card('Fiş çekili',`${d.name} prize takılı değil. Kartından fişi tak.`,'',3);return;}
+  d.on=!d.on; d.apply(); d.pop=1; blip(1100,300,.07); audio();
+}
+function evCalc(h){
+  const ev=D.ev, night=h>=22||h<6;
+  if(evSoc>=EV_KWH-1e-6&&ev.on){ev.on=false;card('Araç %100','Şarj otomatik durdu.','good',5);}
+  evW=0;
+  if(evSoc>=EV_KWH-1e-6)evState='full'; else if(!ev.on)evState='idle';
+  else if(smartNight&&!night)evState='wait';                       // Akıllı Gece Şarjı: yalnızca 22:00–06:00
+  else{evState='chg';evW=evMode==='wall'?EV_WALL:EV_STD;}
+}
+function evToggle(){
+  const ev=D.ev;
+  if(!ev.on){
+    if(evSoc>=EV_KWH-1e-6){card('Araç dolu','Batarya zaten %100.','',3);return;}
+    if(blown&&evMode==='std'){card('Elektrik yok!','Önce sigorta şalterini kaldır.','bad',3);return;}
+    ev.on=true; card('EV şarjı başladı',evMode==='wall'?'Wallbox 7,4 kW · ayrı 40 A garaj hattı.':'Standart priz 2,3 kW · evin '+IMAX+' A ana hattından.','good',4);
+  } else {ev.on=false;card('','EV şarjı durduruldu.','',2.5);}
+  blip(900,1200,.08,'triangle',.15);
+}
+function blowFuse(){
+  blown=true; over=0; devices.forEach(d=>{if(!d.solar){d.on=false;d.apply();}});                 // tüm ev ışıkları ve cihazları kapanır
+  setSpeed(1); blowSound(); lever.userData.t=Math.PI;
+  $('fuseInfo').textContent=`Akım ${num(consAmp0,1)} A oldu (ana sigorta ${IMAX} A). Mutfak duvarındaki kırmızı yanıp sönen sigorta kutusunun şalterini bul ve tıkla.`;
+  $('fuseAlert').style.display='block'; fuseLed.color.set(0xff3b30);
+}
+let consAmp0=0;
+function resetFuse(){
+  if(!blown){card('','Sigorta normal çalışıyor.','',2.5);return;}
+  blown=false; $('fuseAlert').style.display='none'; fuseLed.color.set(0x39ff88); lever.userData.t=0; blip(300,900,.18,'triangle',.2); if(!walk)fly(HOME_P,HOME_T);
+}
+$('flyFuse').onclick=()=>flyView([-1.5,3.6,-1.6],[-3.3,2.6,FZ]);
+function fly(p,tg){fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(...p),t1:new THREE.Vector3(...tg)};}
+/* Yürüme modunda kamera hedefe 0,3 m mesafede kalır; bu yüzden hedefi kameraya çok yakın seç */
+function flyView(p,tg){
+  if(walk){const dx=tg[0]-p[0],dy=tg[1]-p[1],dz=tg[2]-p[2],l=Math.hypot(dx,dy,dz)||1; fly(p,[p[0]+dx/l*.3,p[1]+dy/l*.3,p[2]+dz/l*.3]);}
+  else fly(p,tg);
+}
+lever.userData.t=0;
+
+/* ---- Kamera araçları: Genel Görünüm, Yürüme Modu [V], WASD ---- */
+let walk=false;
+const keys=Object.create(null), _f=new THREE.Vector3(), _r=new THREE.Vector3(), _up=new THREE.Vector3(0,1,0);
+function setWalk(on){
+  if(on===walk)return; walk=on; $('walkBtn').classList.toggle('on',on);
+  if(on){
+    controls.minDistance=controls.maxDistance=.3; controls.enableZoom=false; controls.enablePan=false; controls.rotateSpeed=-.5;   // birinci şahıs: ters yönlü bakış
+    controls.minPolarAngle=.05; controls.maxPolarAngle=Math.PI-.05;
+    fly([-2,1.7,5],[-2.24,1.69,4.82]);                                                                                           // salonda göz hizası (y ≈ 1,7 m)
+    card('Yürüme Modu','W A S D / ok tuşları ile yürü, fareyle etrafına bak (Shift = hızlı). Çıkmak için V.','good',5);
+  } else {
+    controls.minDistance=1.5; controls.maxDistance=140; controls.enableZoom=true; controls.enablePan=true; controls.rotateSpeed=1;
+    controls.minPolarAngle=0; controls.maxPolarAngle=Math.PI/2.05;
+    fly(HOME_P,HOME_T);
+  }
+}
+$('walkBtn').onclick=()=>setWalk(!walk);
+$('homeBtn').onclick=()=>{if(walk)setWalk(false);else fly(HOME_P,HOME_T);};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(); keys[k]=true; if(k.startsWith('arrow'))e.preventDefault(); if(k==='v'&&!e.repeat)setWalk(!walk);});   // T (termal) ve G (grafik) ile çakışmaz
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+/* WASD: kameranın baktığı yöne göre yatay hareket; camera.position ve controls.target birlikte kayar */
+function moveStep(dt){
+  const fw=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0), st=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  if(!fw&&!st)return;
+  camera.getWorldDirection(_f); _f.y=0; if(_f.lengthSq()<1e-4)return; _f.normalize(); _r.crossVectors(_f,_up);
+  const l=Math.hypot(fw,st), sp=(walk?3:9)*(keys.shift?2.2:1)*dt/l, dx=(_f.x*fw+_r.x*st)*sp, dz=(_f.z*fw+_r.z*st)*sp;
+  fl=null; camera.position.x+=dx; camera.position.z+=dz; controls.target.x+=dx; controls.target.z+=dz;
+}
+
+function setSpeed(s){speed=s;document.querySelectorAll('.speeds button').forEach(b=>b.classList.toggle('on',+b.dataset.s===s));}
+document.querySelectorAll('.speeds button').forEach(b=>b.onclick=()=>setSpeed(+b.dataset.s));
+
+/* ---- Batarya modu ---- */
+function setBatMode(m){batMode=m;$('bmAuto').classList.toggle('on',m==='auto');$('bmNow').classList.toggle('on',m==='now');}
+function toggleBatMode(){setBatMode(batMode==='auto'?'now':'auto');blip(900,500,.06);card('Ev Bataryası',`%${num(soc/BAT_KWH*100,0)} dolu · Mod: ${batMode==='auto'?'Otomatik (Puant 17–22)':'Şimdi Kullan'}`,'',3);}
+$('bmAuto').onclick=()=>setBatMode('auto'); $('bmNow').onclick=()=>setBatMode('now');
+/* ---- Hava durumu ---- */
+function renderW(){document.querySelectorAll('#wbtns button[data-w]').forEach(b=>b.classList.toggle('on',b.dataset.w===weather));$('wAuto').classList.toggle('on',wAuto);}
+function setWeather(w,manual){ if(manual)wAuto=false; const ch=w!==weather; weather=w; renderW();
+  if(ch)card('Hava durumu: '+HAVA[w].ad,`Güneş verimi hedefi %${HAVA[w].k*100}`,w==='rain'?'bad':'',4); }
+document.querySelectorAll('#wbtns button[data-w]').forEach(b=>b.onclick=()=>setWeather(b.dataset.w,true));   // elle seçim otomatik değişimi durdurur
+$('wAuto').onclick=()=>{wAuto=!wAuto;renderW();nextW=simMin+240;};
+const randWeather=()=>{const r=Math.random();return r<.45?'sunny':r<.75?'partly':'rain';};
+/* ---- Canlı P-t grafiği (Canvas) ---- */
+const gc=$('gc'), gx=gc.getContext('2d');
+function setGraph(o){gOpen=o;$('graph').classList.toggle('hide',!o);document.body.classList.toggle('gopen',o);}
+$('toggleGraph').onclick=()=>setGraph(!gOpen); $('gClose').onclick=()=>setGraph(false);
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='g')setGraph(!gOpen);});
+function drawGraph(){
+  const dpr=Math.min(devicePixelRatio||1,2), W=gc.clientWidth, H=gc.clientHeight; if(!W)return;
+  if(gc.width!==Math.round(W*dpr)||gc.height!==Math.round(H*dpr)){gc.width=Math.round(W*dpr);gc.height=Math.round(H*dpr);}
+  gx.setTransform(dpr,0,0,dpr,0,0); gx.clearRect(0,0,W,H);
+  const L=40,R=8,T=12,B=20,pw=W-L-R,ph=H-T-B,t1=simMin,t0=t1-1440;
+  const arr=[...hist.filter(q=>q.t>=t0),{t:t1,w:consW(),s:solarW(),e:evW}];
+  const ymax=Math.max(4000,Math.ceil(IMAX*V*1.05/500)*500,Math.ceil(Math.max(...arr.map(q=>q.w))/500)*500);   // dinamik sigorta sınırı her zaman grafikte görünür
+  const X=t=>L+(t-t0)/1440*pw, Y=w=>T+ph-w/ymax*ph;
+  gx.font='10px "IBM Plex Mono",monospace'; gx.lineWidth=1; gx.strokeStyle='rgba(159,179,204,.18)'; gx.fillStyle='#9fb3cc';
+  for(let i=0;i<=4;i++){const w=ymax/4*i,y=Y(w); gx.beginPath();gx.moveTo(L,y);gx.lineTo(L+pw,y);gx.stroke(); gx.textAlign='right';gx.fillText(num(w,0)+' W',L-4,y+3);}
+  gx.textAlign='center'; for(let i=0;i<=4;i++){const t=t0+i*360; gx.fillText(String(Math.floor((((t%1440)+1440)%1440)/60)).padStart(2,'0')+':00',X(t),H-6);}
+  const yl=Y(IMAX*V); gx.setLineDash([5,4]); gx.strokeStyle='#ff5a4f'; gx.beginPath();gx.moveTo(L,yl);gx.lineTo(L+pw,yl);gx.stroke(); gx.setLineDash([]);
+  gx.fillStyle='#ff8a80'; gx.textAlign='right'; gx.fillText('ana sigorta sınırı '+IMAX+' A',L+pw,yl-3);
+  if(arr.length>1){
+    gx.beginPath(); gx.moveTo(X(arr[0].t),Y(0)); arr.forEach(q=>gx.lineTo(X(q.t),Y(q.w))); gx.lineTo(X(t1),Y(0)); gx.closePath();
+    gx.fillStyle='rgba(126,224,255,.28)'; gx.fill();                                          // eğri altı = enerji
+    gx.beginPath(); arr.forEach((q,i)=>i?gx.lineTo(X(q.t),Y(q.w)):gx.moveTo(X(q.t),Y(q.w))); gx.strokeStyle='#7ee0ff'; gx.lineWidth=2; gx.stroke();
+    gx.beginPath(); arr.forEach((q,i)=>i?gx.lineTo(X(q.t),Y(q.s)):gx.moveTo(X(q.t),Y(q.s))); gx.strokeStyle='#4fe08a'; gx.lineWidth=1.2; gx.stroke();
+    gx.beginPath(); arr.forEach((q,i)=>i?gx.lineTo(X(q.t),Y(q.e||0)):gx.moveTo(X(q.t),Y(q.e||0))); gx.strokeStyle='#ffb02e'; gx.lineWidth=1.2; gx.stroke();   // EV şarj gücü   // güneş üretimi
+  }
+  let e=0; for(let i=1;i<arr.length;i++)e+=(arr[i].w+arr[i-1].w)/2*(arr[i].t-arr[i-1].t)/60/1000;   // yamuk kuralı: ∫P dt (kWh)
+  const tot=devices.reduce((a,d)=>a+d.kwh,0);
+  $('gnote').innerHTML=`Eğri altındaki alan = harcanan enerji <b>E = P · t</b><br>Son 24 sa: <b>${num(e)} kWh</b> · <b>${num(e*KWH_MJ)} MJ</b><br>Toplam: <b>${num(tot)} kWh</b> · <b>${num(tot*KWH_MJ)} MJ</b> <span style="color:#4fe08a">— güneş</span> <span style="color:#ffb02e">— EV</span>`;
+}
+/* ---- Sunum senaryoları (Hoca Modu) ---- */
+const evStd0=()=>EV_STD;
+function scenario(id){
+  audio(); if(ended){card('','Dönem bitti. Senaryo için sayfayı yenile.','bad',3);return;}
+  if(blown)resetFuse();
+  devices.forEach(d=>{if(d.solar)return; d.plugged=true; d.on=false; setModel(d,'old',true); d.apply();});   // temiz başlangıç (yatırım bedeli yok)
+  const on=(k,m)=>{const d=D[k]; if(!d)return; if(m)setModel(d,m,true); d.on=true; d.apply(); d.pop=1;};
+  D.solar.on=true; selected=null; renderCard(); setSpeed(1); blip(700,1000,.1,'triangle',.15);
+  const day=((simMin%1440)/60>=8)&&((simMin%1440)/60<17);
+  if(id==='eco'){ on('fridge','new'); on('lamp'); setWeather('sunny',true); setBatMode('auto');
+    card('Senaryo: Tasarruflu Ev',`Yalnızca A+++ buzdolabı ve lamba açık: ${num(consW(),0)} W (${num(consW()/V,2)} A / ${IMAX} A). Hava güneşli.`,'good',9); }
+  if(id==='ev'){ on('fridge'); on('ac'); on('heater'); on('oven'); evMode='std'; smartNight=false; D.ev.on=true; evSoc=Math.min(evSoc,EV_KWH*.5);
+    const a=(houseW()+evStd0())/V;
+    card('Senaryo: EV + Klima + Isıtıcı + Fırın',`Standart priz (2,3 kW) + klima + ısıtıcı + fırın + buzdolabı ≈ ${num(a,1)} A, ana sigorta ${IMAX} A. ${a>IMAX?'Ev sigortası atacak! Wallbox moduna geç: ayrı hatta sigorta atmaz.':'Sınırın altında; birkaç cihaz daha aç.'}`,a>IMAX?'bad':'',10); }
+  if(id==='over'){ ['ac','wm','oven','dish','heater','geyser','pc','fridge','lamp'].forEach(k=>on(k));
+    card('Senaryo: Aşırı Yük Testi',`Klima, çamaşır ve bulaşık makinesi, fırın, ısıtıcı, termosifon, PC açıldı: ${num(consW(),0)} W → I = P/V = ${num(consW()/V,1)} A > ${IMAX} A ana sigorta. Sigorta birazdan atacak!`,'bad',9); }
+  if(id==='green'){ on('fridge','new'); on('lamp','new'); setWeather('sunny',true); setBatMode('now'); soc=Math.max(soc,1); if(!day)setSpeed(50);
+    card('Senaryo: Yeşil Enerji','Güneşli hava, panel ve batarya aktif; A+++ buzdolabı ve LED lamba açık. '+(day?'Şebekeden çekiş ≈ 0 W.':'Güneş 08:00–17:00 arası üretir, hız 50x yapıldı.'),'good',10); }
+}
+document.querySelectorAll('#scen button').forEach(b=>b.onclick=()=>scenario(b.dataset.sc));
+/* ---- Cihaz Ekle (+): yeni cihaz → cihaz sayısı ve kurulu güç artar → ana sigorta otomatik güncellenir ---- */
+function renderAdd(){$('addPanel').innerHTML=EXTRA.map(x=>`<button data-x="${x.k}" ${D[x.k]?'disabled':''}>${D[x.k]?'✓ ':'+ '}${x.n} · ${x.Wo} W · ${x.room}</button>`).join('');}
+function addExtra(x){
+  if(!x||D[x.k])return;
+  const wasT=thermal; if(wasT)setThermal(false);
+  SPEC[x.k]={n:x.n,Wo:x.Wo,Wn:x.Wn,sb:x.sb,h:x.h,pr:x.pr};
+  const [px,py,pz]=x.pos,[w,h,dd]=x.dim, g=new THREE.Group(); g.position.set(px,py,pz);
+  if(x.stand)box(.8,py,.6,0x7a5a3a,0,-py/2,0,g);                                                        // küçük sehpa / ütü masası
+  const body=box(w,h,dd,x.c,0,h/2,0,g), led=new THREE.MeshBasicMaterial({color:0x333333}); box(.06,.05,.02,led,w/2-.08,h*.7,dd/2+.01,g);
+  addDev(x.k,g,function(){led.color.set(this.on?0x39ff6a:0x333333);},function(t){body.position.x=this.on?Math.sin(t*50)*.004:0;});
+  halo(D[x.k],0,h/2,0,0xffd27a,1.5); D[x.k].apply();
+  const top=[px,py+h+.1,pz]; let r;
+  if(x.route==='kit')r=[FB,[-3.6,3.0,FZ],[px,py+h+.3,-6.2],top];
+  else if(x.route==='study')r=[FB,...CORR,[CX,.12,pz],[px+.45,py+.1,pz]];
+  else if(x.route==='bath')r=[FB,...CORR,[CX,.12,1.7],[CX,.12,pz],[px-.45,py+.1,pz]];
+  else r=[FB,...TR,[-7.85,2.3,pz],top];
+  D[x.k].cable=makeCable(r);
+  $('brows').insertAdjacentHTML('beforeend',`<tr><td>${x.n}</td><td id="m_${x.k}">D</td><td id="k_${x.k}">0,00</td></tr>`);
+  if(wasT)setThermal(true);
+  card('Cihaz eklendi',`${x.n} (${x.Wo} W) · ${x.room}. Toplam cihaz: ${homeDevs().length}`,'good',4);
+  updateFuse(true); renderAdd(); blip(700,1100,.1,'triangle',.15); audio();
+}
+$('addBtn').onclick=()=>{const p=$('addPanel'); p.hidden=!p.hidden; if(!p.hidden)renderAdd();};
+$('addPanel').onclick=e=>{const k=e.target.dataset.x; if(k)addExtra(EXTRA.find(x=>x.k===k));};
+/* ---- Seçili cihaz kartı ---- */
+function select(d){selected=d;renderCard();}
+function renderCard(){
+  const d=selected,c=$('dcard'); if(!d){c.hidden=true;return;} c.hidden=false;
+  if(d.ev){ c.innerHTML=`<button class="x" data-a="close">×</button><b>${d.name}</b> <span id="dcInfo"></span>
+    <div class="row"><button data-a="evpow" class="${d.on?'act':''}">${d.on?'Şarjı Durdur':'Şarjı Başlat'}</button>
+    <button data-a="evstd" class="${evMode==='std'?'act':''}">Standart Priz 2,3 kW</button>
+    <button data-a="evwb" class="${evMode==='wall'?'act':''}">Wallbox Hızlı 7,4 kW</button></div>
+    <label style="font-size:12px;color:#cfe0f5"><input type="checkbox" data-a="evsmart" ${smartNight?'checked':''}> Akıllı Gece Şarjı (22:00–06:00)</label>
+    <div id="dcSave"></div>`; return; }
+  if(d.solar){ c.innerHTML=`<button class="x" data-a="close">×</button><b>${d.name}</b> <span id="dcInfo"></span>
+    <div class="row"><button data-a="pow" class="${d.on?'act':''}">${d.on?'Eviriciyi Kapat':'Eviriciyi Aç'}</button></div>
+    <div id="dcSave">2 kWp panel: 08:00–17:00 arası güneşin açısına göre üretir. Evin tüketimini düşer, fazlasını şebekeye ${FEED.toFixed(2)} TL/kWh satarsın.</div>`; return; }
+  c.innerHTML=`<button class="x" data-a="close">×</button><b>${d.name}</b> <span id="dcInfo"></span>
+    <div class="row"><button data-a="pow" class="${d.on?'act':''}">${d.on?'Kapat':'Aç'}</button>
+    <button data-a="model">${d.model==='new'?'Eski Model (D)’ye dön':`Yeni Nesil (A+++) al · ${tl(d.pr)}`}</button>
+    ${d.sb>0?`<button data-a="plug">${d.plugged?'Fişi Çek / Akıllı Priz Kapat':'Fişi Tak'}</button>`:''}</div>
+    <div id="dcSave"></div>`;
+}
+$('dcard').onclick=e=>{const a=e.target.dataset.a,d=selected; if(!a)return;
+  if(a==='close')selected=null; if(a==='pow')toggleDev(d);
+  if(a==='evpow')evToggle(); if(a==='evstd'||a==='evwb'){evMode=a==='evwb'?'wall':'std';blip(700,900,.06);} if(a==='evsmart')smartNight=e.target.checked;
+  if(a==='model')setModel(d,d.model==='new'?'old':'new');
+  if(a==='plug'){d.plugged=!d.plugged; if(!d.plugged){d.on=false;d.apply();} blip(500,500,.05);}
+  renderCard();};
+function cardInfo(){
+  const d=selected; if(!d)return;
+  if(d.ev){const st={chg:'ŞARJ EDİLİYOR',wait:'gece tarifesi bekleniyor',full:'dolu',idle:d.on?'hazır':'durdu'}[evState];
+    $('dcInfo').textContent=`· ${st} · %${num(evSoc/EV_KWH*100,0)} (${num(evSoc,1)} / ${EV_KWH} kWh)`;
+    const left=(EV_KWH-evSoc)/((evMode==='wall'?EV_WALL:EV_STD)/1000*EV_ETA);
+    $('dcSave').innerHTML=evMode==='wall'?`Wallbox: ${EV_WALL} W → I = P/V = <b>${num(EV_WALL/V,1)} A</b>. Ayrı 40 A garaj hattı: ev sigortasını attırmaz ama toplam gücü ve faturayı büyütür. %100'e ≈ ${num(left,1)} sa.`
+      :`Standart priz: ${EV_STD} W → <b>${num(EV_STD/V,1)} A</b>. Evin ${IMAX} A ana hattından geçer; klima/ısıtıcı/fırın gibi cihazlarla birlikte sigortayı attırabilir. %100'e ≈ ${num(left,1)} sa.`;return;}
+  if(d.solar){$('dcInfo').textContent=`· Üretim: ${num(solarW(),0)} W · Bugüne dek ${num(prodKwh)} kWh`;return;}
+  const p=P(d); $('dcInfo').textContent=`· Şu an ${num(p,0)} W · ${num(p/V,2)} A · Sınıf: ${d.model==='new'?'A+++':'D'}`;
+  const dW=d.Wo-d.Wn, kwhY=dW*d.h*365/1000, trY=kwhY*R1, pay=trY>0?d.pr/(trY/12):0;
+  $('dcSave').innerHTML=`Eski ${d.Wo} W → yeni ${d.Wn} W. <b>Yıllık tasarruf ≈ ${num(kwhY,0)} kWh ≈ ${tl(trY)}</b> (günde ${d.h} sa), geri ödeme ≈ ${num(pay,1)} ay.`
+    +(d.sb>0?`<br>Hayalet yük: kapalıyken prizde ${d.plugged?d.sb+' W çekiyor':'0 W (fiş çekili)'} · bu ay ${num(d.sbKwh*1000,0)} Wh.`:'');
+}
+
+/* ================== ETKİLEŞİM ================== */
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); let hovered=null, down=null;
+function pick(e){
+  const r=renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects([...devices.map(d=>d.group),fuseG,batG,carG,wbG],true).find(h=>!h.object.isSprite); if(!hit)return null;
+  let o=hit.object; while(o&&!o.userData.dev&&!o.userData.fuse&&!o.userData.bat&&!o.userData.evx)o=o.parent; return o?(o.userData.evx?D.ev:(o.userData.dev||(o.userData.bat?'bat':'fuse'))):null;
+}
+renderer.domElement.addEventListener('pointermove',e=>{
+  hovered=pick(e); renderer.domElement.style.cursor=hovered?'pointer':'grab'; const tip=$('tip');
+  if(!hovered){tip.style.display='none';return;}
+  tip.style.display='block'; tip.style.left=(e.clientX+14)+'px'; tip.style.top=(e.clientY+14)+'px';
+  tip.textContent=hovered==='bat'?`Ev Bataryası · ${BAT_KWH} kWh · %${num(soc/BAT_KWH*100,0)} · tıkla: mod değiştir`:hovered==='fuse'?`Ana Sigorta ${IMAX} A · ${blown?'ATTI – kaldırmak için tıkla':'normal'} · ${num(houseW()/V,1)} A / ${IMAX} A`
+    :hovered.ev?`Elektrikli Araç · %${num(evSoc/EV_KWH*100,0)} · ${evState==='chg'?'ŞARJ EDİLİYOR':'beklemede'} · tıkla: şarj menüsü`
+    :hovered.solar?`${hovered.name} · 2000 Wp · ${hovered.on?'AÇIK':'KAPALI'}`
+    :`${hovered.name} · ${hovered.W} W · ${!hovered.plugged?'FİŞ ÇEKİLİ':hovered.on?'AÇIK':'KAPALI'}`;
+});
+renderer.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};audio();});
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>5)return;
+  const o=pick(e); if(!o){const lh=ray.intersectObjects(labelSprites,false)[0]; if(lh&&lh.object.userData.fly){flyView(...lh.object.userData.fly);return;}}   // oda etiketine tıkla: odaya uç
+  if(o==='fuse')resetFuse(); else if(o==='bat')toggleBatMode(); else if(o){select(o);if(!o.ev)toggleDev(o);}
+});
+
+/* ================== TERMAL KAMERA ================== */
+/* Skala 20°C (0.0) → 85°C (1.0): lacivert → yeşil → sarı → turuncu/kırmızı → beyaz-sıcak */
+const ramp=[0x0b1a6e,0x22c55e,0xffe14a,0xff4a1a,0xfff3e0].map(c=>new THREE.Color(c)), roomT=new THREE.MeshBasicMaterial();
+function heatColor(v,out){v=clamp(v,0,1)*4; const i=Math.min(3,Math.floor(v)); return out.copy(ramp[i]).lerp(ramp[i+1],v-i);}
+function matFor(o){let p=o; while(p&&!p.userData.dev&&!p.userData.tm)p=p.parent; return p?(p.userData.dev?p.userData.dev.tmat:p.userData.tm):roomT;}
+function setThermal(on){
+  thermal=on; $('thermBtn').classList.toggle('on',on); $('legend').style.display=on?'block':'none';
+  scene.traverse(o=>{ if(!o.isMesh||o.userData.keep)return; if(on){o.userData.orig=o.material;o.material=matFor(o);} else if(o.userData.orig)o.material=o.userData.orig; });
+  if(on)scene.background.set(0x0a0630);
+}
+$('thermBtn').onclick=()=>setThermal(!thermal);
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='t')setThermal(!thermal);});
+
+/* ================== FATURA ================== */
+$('toggleBill').onclick=()=>$('bill').classList.toggle('open');
+$('closeBill').onclick=()=>$('bill').classList.remove('open');
+$('printBtn').onclick=()=>{$('bill').classList.add('open');setTimeout(()=>window.print(),60);};
+$('brows').innerHTML=devices.filter(d=>!d.solar).map(d=>`<tr><td>${d.name}</td><td id="m_${d.key}">D</td><td id="k_${d.key}">0,00</td></tr>`).join('');
+let billT=0;
+function billTotal(){const cost=cTou[0]+cTou[1]+cTou[2]; return (cost-revenue)*(1+KDV);}
+function updateBill(){
+  const cons=devices.reduce((s,d)=>s+d.kwh,0), sb=devices.reduce((s,d)=>s+d.sbKwh,0), cost=cTou[0]+cTou[1]+cTou[2], tot=billTotal();
+  devices.filter(d=>!d.solar).forEach(d=>{$('k_'+d.key).textContent=num(d.kwh);$('m_'+d.key).textContent=d.ev?(evMode==='wall'?'7,4 kW':'2,3 kW'):d.model==='new'?'A+++':'D';});
+  $('binfo').textContent=`Dönem: Gün 1–${GUN} · Geçen: ${num(simMin/1440,1)} gün${priceMul>1?' · ZAMLI TARİFE (+%15)':''}`;
+  $('bsum').innerHTML=
+    `<tr class="sum"><td>Toplam tüketim</td><td colspan=2>${num(cons)} kWh · ${num(cons*KWH_MJ)} MJ</td></tr>
+     <tr><td>Hayalet (bekleme) yükü</td><td colspan=2>${num(sb*1000,0)} Wh</td></tr>
+     <tr class="neg"><td>Güneş üretimi</td><td colspan=2>${num(prodKwh)} kWh</td></tr>
+     <tr class="neg"><td>Batarya depolanan / kullanılan</td><td colspan=2>${num(batChg)} / ${num(batDis)} kWh</td></tr>
+     <tr><td>Şebekeden çekilen</td><td colspan=2>${num(impKwh)} kWh</td></tr>
+     ${[0,1,2].map(i=>`<tr><td>${TOU_ISIM[i]} (×${TOU_CARPAN[i]}) ${num(kTou[i])} kWh</td><td colspan=2>${tl(cTou[i])}</td></tr>`).join('')}
+     <tr class="neg"><td>Şebekeye satış ${num(expKwh)} kWh × ${FEED.toFixed(2)}</td><td colspan=2>−${tl(revenue)}</td></tr>
+     <tr class="sum"><td>EV Şarj İstasyonu</td><td colspan=2>${num(D.ev.kwh)} kWh · ${num(D.ev.kwh*KWH_MJ)} MJ · ${tl(evCost)}</td></tr>
+     <tr><td>KDV %20</td><td colspan=2>${tl((cost-revenue)*KDV)}</td></tr>`;
+  const hi=impKwh>LIMIT; $('tier').className='tier'+(hi?' hi':'');
+  $('tier').textContent=hi?`⚠ 2. KADEME: çekilen enerji ${LIMIT} kWh'yi aştı (+${num(impKwh-LIMIT)} kWh). Taban fiyat ${R2.toFixed(2)} TL/kWh.`:`1. kademe: ${num(LIMIT-impKwh)} kWh kaldı. Taban fiyat ${R1.toFixed(2)} TL/kWh.`;
+  $('tbar').style.width=clamp(impKwh/LIMIT*100,0,100)+'%'; $('tbar').style.background=hi?'#c0392b':'#2e7d9a';
+  const co2=impKwh*CO2_KWH, avoided=Math.max(0,cons-impKwh)*CO2_KWH;
+  $('carbon').innerHTML=`<b>Karbon Ayak İzi</b><br>Şebekeden çekilen ${num(impKwh)} kWh × ${CO2_KWH} = <b>${num(co2)} kg CO₂</b><br>Dengelemek için ≈ <b>${num(co2/TREE_KG,1)} ağaç</b> (1 ağaç ≈ ${TREE_KG} kg CO₂/yıl)<br>Güneş/batarya ile önlenen: ${num(avoided)} kg CO₂<br>EV şarjı payı: <b>${num(evImp*CO2_KWH)} kg CO₂</b>`;
+  {const km=evStored/(EV_KWH100/100), L=km*GAS_L100/100;
+   $('evcmp').innerHTML=`<b>Benzinli Araçla Karşılaştırma</b><br>Şarj edilen ${num(evStored,1)} kWh ≈ <b>${num(km,0)} km</b>. EV maliyeti ${tl(evCost)}; aynı yol benzinle ≈ ${num(L,1)} L ≈ <b>${tl(L*GAS_TL)}</b> ve ${num(L*GAS_CO2,1)} kg CO₂ (varsayım: ${GAS_L100} L/100 km, ${GAS_TL} TL/L).`;}
+  $('btotal').textContent=tl(Math.abs(tot)); $('btlabel').textContent=tot<0?'ALACAK (şebeke sana öder)':'ÖDENECEK (KDV dahil)'; $('btotalBox').classList.toggle('cr',tot<0);
+  $('score').textContent=`Konfor ort.: %${num(comfInt/Math.max(simMin/60,1),0)} · Yatırım: ${tl(invest)} · Puan: ${score()}`;
+  if(hi&&!over240){over240=true;card('240 kWh aşıldı!',`Birim fiyat ${R2.toFixed(2)} TL oldu.`,'bad',5);}
+}
+const score=()=>Math.round(comfInt/Math.max(simMin/60,1)*10+Math.max(0,1500-(billTotal()+invest))*.3);
+
+/* ================== SİMÜLASYON ADIMI ================== */
+/* Güç akışı: fazla güneş bataryayı doldurur; açıksa (Şimdi / Puant) eksik güç bataryadan gelir; kalan şebekeye gider */
+function calcFlow(dH,cons,sol,ti){
+  const sur=Math.max(0,sol-cons), def=Math.max(0,cons-sol); let chW=0, disW=0;
+  if(sur>0&&soc<BAT_KWH-1e-6)chW=Math.min(sur,BAT_MAXW,(BAT_KWH-soc)*1000/(dH*ETA_CH));
+  if(def>0&&soc>1e-6&&(batMode==='now'||ti===1))disW=Math.min(def,BAT_MAXW,soc*1000/dH);
+  return {chW,disW,impW:def-disW,expW:sur-chW};
+}
+function step(dMin){ if(dMin<=0)return;
+  const dH=dMin/60, h=(simMin%1440)/60, ti=touIdx(h);
+  evCalc(h);
+  let cons=0; devices.forEach(d=>{if(d.solar)return; const p=P(d); cons+=p; d.kwh+=p/1000*dH; if(d.on)d.onH+=dH; else if(d.plugged&&!blown)d.sbKwh+=d.sb/1000*dH;});
+  const sol=solarW(), f=calcFlow(dH,cons,sol,ti), imp=f.impW/1000*dH, exp=f.expW/1000*dH;   // yalnızca şebekeden çekilen kWh faturalanır
+  if(evW>0){const add=Math.min(evW/1000*dH*EV_ETA,EV_KWH-evSoc);evSoc+=add;evStored+=add;}   // araç bataryası dolar
+  soc=clamp(soc+f.chW/1000*dH*ETA_CH-f.disW/1000*dH,0,BAT_KWH); batChg+=f.chW/1000*dH; batDis+=f.disW/1000*dH;
+  prodKwh+=sol/1000*dH; expKwh+=exp; revenue+=exp*FEED;
+  const rate=(impKwh<LIMIT?R1:R2)*TOU_CARPAN[ti]*priceMul;    // kademe × zaman dilimi × zam
+  impKwh+=imp; kTou[ti]+=imp; cTou[ti]+=imp*rate;
+  {const ek=evW/1000*dH, ck=cons/1000*dH, gf=ck>0?imp/ck:0; evImp+=ek*gf; evCost+=ek*gf*rate*(1+KDV);}   // EV'nin şebekeden payı ve TL tutarı
+  // iç sıcaklık: klima açıksa 22°C'ye, değilse dış sıcaklık + cihaz ısısına (+ ısıtıcı) yaklaşır
+  const to=tOut(h), target=D.ac.on&&D.ac.plugged?22:to+cons/1000*.8+(D.heater.on?3:0), k=D.ac.on?.8:.12; tIn+=(target-tIn)*Math.min(1,k*dH);
+  // konfor
+  let pen=(tIn>32?10:tIn>28?5:0)+((h>=18&&!D.lamp.on)?4:0);
+  comfort=clamp(comfort+(pen>0?-pen:2)*dH,0,100); comfInt+=comfort*dH;
+  if(D.fridge.on&&D.fridge.plugged){fridgeOff=0;spoiled=false;} else {fridgeOff+=dH; if(fridgeOff>=4&&!spoiled){spoiled=true;comfort=clamp(comfort-15,0,100);card('Yemekler Bozuldu!','Buzdolabı 4 saatten uzun kapalı kaldı. Konfor −15.','bad',8);}}
+  // maç görevi
+  if(match){ if(simMin>=match.s&&simMin<match.e&&D.tv.on&&D.lamp.on)match.ok+=dMin;
+    if(simMin>=match.e){const ok=match.ok/120>=.85; comfort=clamp(comfort+(ok?10:-10),0,100); card(ok?'Maç görevi başarılı!':'Maç görevi başarısız','Misafirler '+(ok?'çok memnun kaldı (+10 konfor).':'hayal kırıklığına uğradı (−10 konfor).'),ok?'good':'bad',7); match=null;} }
+  while(evI<EVENTS.length&&simMin>=EVENTS[evI].at)fire(EVENTS[evI++]);
+}
+
+/* ================== GÜNDÜZ / GECE ================== */
+const skyDay=new THREE.Color(0xa9d8ee), skyNight=new THREE.Color(0x0b1226), tmp=new THREE.Color(), gray=new THREE.Color(), grayDay=new THREE.Color(0x4f5864); let dayF=1;
+/* Güneş rengi: sabah sıcak turuncu → öğlen parlak beyaz → akşam kızıl → gece soğuk ay ışığı mavisi (saat bazlı doğrusal geçiş) */
+const SC=[[0,0x7f9dff],[5,0x7f9dff],[6.3,0xff8a45],[8,0xffcf9a],[10.5,0xfff4e6],[13.5,0xffffff],[16,0xffe6bd],[17.8,0xff6a30],[19.2,0xa86a8a],[20.5,0x7f9dff],[24,0x7f9dff]];
+const _sc=new THREE.Color();
+function sunColor(h,out){for(let i=1;i<SC.length;i++){if(h<=SC[i][0]){const a=SC[i-1],b=SC[i];return out.set(a[1]).lerp(_sc.set(b[1]),(h-a[0])/(b[0]-a[0]));}}return out.set(SC[SC.length-1][1]);}
+function dayNight(hour){
+  const f=clamp((Math.sin(((hour-6)/24)*Math.PI*2)+.25)/.9,0,1);
+  dayF=f; tmp.copy(skyNight).lerp(skyDay,f); gray.copy(skyNight).lerp(grayDay,f); tmp.lerp(gray,.8*oc);   // bulutlu/yağmurlu: gri, koyu gökyüzü
+  winMat.color.copy(tmp); if(!thermal)scene.background.copy(tmp);
+  hemi.intensity=(.28+.6*f)*(1-.3*oc);
+  sunColor(hour,sun.color); sun.intensity=(.28+.85*f)*(1-.85*oc);                 // gece: soluk mavi ay ışığı
+  // gündüz 05–19: güneş yayı; gece 19–05: ay yayı (aynı yön, daha yüksek ve soluk)
+  const dayArc=hour>=5&&hour<19, a=dayArc?((hour-5)/14)*Math.PI:((((hour-19)+24)%24)/10)*Math.PI;
+  sun.position.set(4+16*Math.cos(a),15*Math.max(Math.sin(a),.2),8);              // hedef (4,0,0) çevresinde dönen geniş sahne güneşi
+  envUpdate(f);                                                                    // çim, sokak lambaları ve komşu pencereleri
+}
+
+/* ================== ANA DÖNGÜ ================== */
+const clk=new THREE.Clock(); let t=0;
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize); resize();
+const END=GUN*1440-1;
+
+function loop(){
+  const dt=Math.min(clk.getDelta(),.05); t+=dt;
+  if(speed>0&&!ended){ const dMin=Math.min(dt*speed*MIN_PER_SEC,END-simMin); step(dMin); simMin+=dMin;
+    if(simMin>=END){ended=true;setSpeed(0);card('Dönem bitti!',`Faturan kesildi. Toplam puanın: ${score()}`,'good',0);$('bill').classList.add('open');} }
+  const h=(simMin%1440)/60; evCalc(h); const hh=Math.floor(h), mm=Math.floor(simMin%60), cons=consW(), amp=houseW()/V, sol=solarW(), tou=touIdx(h);
+  consAmp0=amp;
+  while(simMin>=nextS){hist.push({t:nextS,w:cons,s:sol,e:evW});nextS+=6;} while(hist.length>260)hist.shift();   // grafik örnekleri
+  // hava durumu: rastgele (oyun saati) veya elle; geçişler yumuşatılır
+  if(wAuto&&simMin>=nextW&&!ended){let w;do w=randWeather();while(w===weather);setWeather(w,false);nextW=simMin+240+Math.random()*480;}
+  const wk=HAVA[weather], sm=Math.min(1,dt*.9); wFac+=(wk.k-wFac)*sm; oc+=(wk.oc-oc)*sm; rainVis+=((weather==='rain'?1:0)-rainVis)*Math.min(1,dt*1.2);
+  clouds.forEach(c=>{c.position.x+=c.userData.sp*dt;if(c.position.x>60)c.position.x=-60;});
+  cloudMat.opacity=thermal?0:clamp(oc*(low?1:1.5),0,low?.6:.92); cloudMat.color.setRGB(1,1,1).multiplyScalar((.4+.6*dayF)*(1-.45*oc)); updateRain(dt);
+
+  // aşırı akım: ana sigorta (IMAX, dinamik) aşılırsa sayaç işler, 0,8 sn sonra sigorta atar; >%80'de alarm çalar
+  if(!blown){ over=amp>IMAX?over+dt:0; if(over>.8)blowFuse();
+    if(amp>IMAX*.8&&t-lastAlarm>(amp>IMAX?.22:.5)){lastAlarm=t;blip(880,880,.1,'square',.09);} }
+
+  // HUD
+  $('day').textContent=`Gün ${Math.floor(simMin/1440)+1} / ${GUN}`; $('time').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+  $('tou').innerHTML=`<span>Tarife: <b>${TOU_ISIM[tou]}</b></span><span>${num(R1*TOU_CARPAN[tou]*priceMul)} / ${num(R2*TOU_CARPAN[tou]*priceMul)} TL/kWh</span>`;
+  $('tou').style.background=['#1b2840','#5a2a14','#143a2c'][tou];
+  $('watt').textContent=num(cons,0)+' W'; $('amp').textContent=num(amp,1)+' A';
+  $('fuseLine').innerHTML=`Anlık Akım: <b>${num(amp,1)} A</b> / <b>${IMAX} A</b> Ana Sigorta · ${homeDevs().length} Cihaz`; $('fuseLine').classList.toggle('warn',blown||amp>IMAX*.85);
+  $('wbar').style.width=clamp(amp/IMAX*100,0,100)+'%'; $('wbar').style.background=amp>IMAX*.85?'#ff5a4f':amp>IMAX*.6?'#ffb02e':'#4fd1a5';
+  const fx=calcFlow(1/60,cons,sol,tou), gridW=fx.impW-fx.expW; batFlow=fx.chW-fx.disW;
+  $('flow').innerHTML=`Tüketim <b>${num(cons,0)} W</b> · Güneş <b>${num(sol,0)} W</b><br>Şebeke <b>${gridW<0?'−':''}${num(Math.abs(gridW),0)} W</b> · Batarya <b>${batFlow>=0?'+':'−'}${num(Math.abs(batFlow),0)} W</b>`;
+  const sp=soc/BAT_KWH; $('batPct').textContent='%'+num(sp*100,0)+' · '+num(soc)+' kWh'; $('batBar').style.width=sp*100+'%'; $('batBar').style.background=sp<.2?'#ff5a4f':sp<.4?'#ffb02e':'#4fd1a5';
+  $('batInfo').textContent=batMode==='auto'?(tou===1?'Puant saati: eksik güç bataryadan karşılanıyor.':'Puant (17–22) bekleniyor; fazla güneş bataryayı doldurur.'):'Eksik güç hemen bataryadan karşılanır (şebeke Watt’ı düşer).';
+  $('wInfo').innerHTML=`Hava <b>${wk.ad}</b> (${wAuto?'otomatik':'manuel'}) · güneş verimi <b>%${num(wFac*100,0)}</b>`;
+  {const ep=evSoc/EV_KWH; $('evPct').textContent='%'+num(ep*100,0)+' · '+num(evSoc,1)+' kWh'; $('evBar').style.width=ep*100+'%';
+   $('evInfo').innerHTML=evState==='chg'?(evMode==='wall'?`Wallbox <b>${num(evW,0)} W</b> · garaj hattı <b>${num(evW/V,1)} A</b> / 40 A (ev sigortasından bağımsız)`:`Priz <b>${num(evW,0)} W</b> · <b>${num(evW/V,1)} A</b> (ev ${IMAX} A ana hattından geçer)`)
+     :evState==='wait'?'Akıllı gece şarjı: 22:00 bekleniyor':evState==='full'?'Şarj tamam (%100)':'Şarj durdu · araca veya Wallbox’a tıkla';}
+  $('temps').innerHTML=`Dış <b>${num(tOut(h),1)}°C</b> · İç <b>${num(tIn,1)}°C</b>${simMin<heatUntil?' · <b style="color:#ff8a80">sıcak hava dalgası</b>':''}`;
+  $('cpct').textContent='%'+num(comfort,0); $('cbar').style.width=comfort+'%'; $('cbar').style.background=comfort<35?'#ff5a4f':comfort<65?'#ffb02e':'#4fd1a5';
+  cardInfo(); gT+=dt; if(gOpen&&gT>.1){gT=0;drawGraph();} billT+=dt; if(billT>.2){billT=0;updateBill();}
+  dayNight(h);
+
+  // ses: klima/çamaşır uğultusu
+  if(fanG)fanG.gain.setTargetAtTime(muted?0:(D.ac.on?.07:0)+(D.wm.on?.05:0),ac.currentTime,.3);
+
+  // cihazlar: animasyon, kablolar, parıltı, termal ısı
+  devices.forEach(d=>{
+    d.pop=Math.max(0,d.pop-dt*4); d.group.scale.setScalar(1+(d===hovered?.02:0)+Math.sin(d.pop*Math.PI)*.05);
+    d.anim&&d.anim.call(d,t,dt);
+    if(d.cable){const p=P(d); d.cable.set(clamp(p/2000,0,1),d.on&&p>0,t);}
+    if(d.cable2){const p=P(d); d.cable2.set(clamp(p/2000,0,1),p>0,t);}   // Wallbox → araç şarj kablosu
+    if(d.halo){d.halo.visible=d.on&&!thermal; d.halo.material.opacity=d.on?(.3+.55*(1-dayF))*(.92+.08*Math.sin(t*9)):0;}   // gece daha belirgin parlama
+    // ısı hedefi (0..1 = 20..85°C): kapalı/soğuk ≈ lacivert; düşük güç yeşil-sarı; yüksek güç turuncu-kırmızı-beyaz
+    const target=d.solar?(.12+.5*solarW()/SOLAR_W):(d.on?.25+.75*Math.pow(clamp(P(d)/2000,0,1),.6):(d.plugged&&d.sb>0&&!blown?.08:.02));
+    d.heat+=(target-d.heat)*Math.min(1,dt*.8); if(thermal)heatColor(d.heat,d.tmat.color);
+  });
+  solCable.set(clamp(sol/SOLAR_W,0,1),sol>0,t,cGreen);
+  {const r=evW/EV_WALL, ch=evState==='chg'; evH+=((ch?.6+.3*r:.04)-evH)*Math.min(1,dt*.8); evHP+=((ch?.5+.4*r:.04)-evHP)*Math.min(1,dt*.5);
+   if(thermal){heatColor(evH,wbTm.color);heatColor(evHP,packTm.color);}                          // şarjda Wallbox ve araç bataryası ısınır
+   const gn=(1-dayF)>.45&&!blown; gLight.intensity=blown?0:(1-dayF)*30; glM.color.set(gn?0xfff6d0:0x666666);}   // garaj aydınlatması gece yanar
+  if(thermal)heatColor(clamp((tIn-20)/65,0,.3),roomT.color);
+
+  updateBat(t);
+  batCable.set(clamp(Math.abs(batFlow)/BAT_MAXW,0,1),Math.abs(batFlow)>20,t,batFlow>0?cGreen:cAmber,batFlow<0);
+  if(thermal)heatColor(.1+.4*clamp(Math.abs(batFlow)/BAT_MAXW,0,1),batTm.color);
+  // sigorta şalteri: atınca kutu kırmızı yanıp söner
+  {const bl=blown?.5+.5*Math.sin(t*9):0; fuseBodyM.emissive.setRGB(bl*.9,0,0); fuseHalo.visible=blown&&!thermal; fuseHalo.material.opacity=.25+.6*bl;
+   fuseLed.color.set(blown?(bl>.5?0xff3b30:0x3a0a08):0x39ff88);}
+  lever.rotation.x+=(lever.userData.t-lever.rotation.x)*Math.min(1,dt*10);
+  moveStep(dt);                                                                                          // WASD / ok tuşları
+  if(fl){fl.t=Math.min(1,fl.t+dt/1.1);const e=fl.t*fl.t*(3-2*fl.t);camera.position.lerpVectors(fl.p0,fl.p1,e);controls.target.lerpVectors(fl.t0,fl.t1,e);if(fl.t>=1)fl=null;}
+  controls.update(); renderer.render(scene,camera); requestAnimationFrame(loop);
+}
+// başlangıç: salon lambası, buzdolabı ve güneş paneli açık
+[D.lamp,D.fridge,D.solar].forEach(d=>{d.on=true;d.apply();d.pop=0;});
+devices.forEach(d=>{if(!d.on)d.apply();});
+renderW(); setGraph(true);
+loop();
+</script>
+</body>
+</html>
